@@ -100,7 +100,7 @@ export default async function AsetPage() {
         <Link href="/aset/form" className="btn pill">+ Tambah aset</Link>
       </div>
       <div className="foot">
-        Harga hanya diperbarui saat kamu mengisinya di Perbarui harga{terbaru ? ` (terakhir ${new Date(terbaru).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })})` : ""}, dengan sumber yang tercatat. Kamu hanya mengisi harga beli. Kas dihitung dari saldo rekening.
+        Harga diperbarui saat kamu mengisinya atau menekan ambil otomatis (crypto) di Perbarui harga{terbaru ? ` (terakhir ${new Date(terbaru).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })})` : ""}, dengan sumber yang tercatat. Kamu hanya mengisi harga beli. Kas dihitung dari saldo rekening.
       </div>
     </>
   );
