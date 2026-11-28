@@ -13,4 +13,4 @@ export const numEn = (s: string) => Number(s.replace(/[+\-\s]/g, "").replace(/,/
 export const tglIso = (d: string, m: string, y: string) => `${y}-${BULAN[m.toLowerCase()]}-${d}`;
 export const hariTerakhir = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 export const counterDari = (teks: string): string | null =>
-  /sinarmas|simas/i.test(teks) ? "Sinarmas" : /jago|jagbidja|105539358248/i.test(teks) ? "Jago" : /jenius|smbc/i.test(teks) ? "Jenius" : null;
+  /sinarmas|simas/i.test(teks) ? "Sinarmas" : /jago|jagbidja|105539358248/i.test(teks) ? "Jago" : /jenius|smbc|sumitomo|90400209669/i.test(teks) ? "Jenius" : null;
