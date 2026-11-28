@@ -36,6 +36,7 @@ export default async function EvalBonus() {
       </div>
       <div className="card warn"><div className="line"><h2>Belum dialokasikan</h2><h2>{rp(belum)}</h2></div>
         <div className="sub">Alokasikan dengan mencatat pembelian aset, transfer ke kantong tabungan, atau menandai pengeluaran sebagai Bayar dari bonus (pilih Sumber dana: Bonus).</div></div>
+      <Link href="/liburan" className="sub" style={{ display: "block", textAlign: "center", color: "var(--teal)", fontWeight: 700 }}>Lihat total pengeluaran liburan ›</Link>
       <div className="foot">Pengeluaran bonus tidak mengurangi budget dan tidak masuk cashflow gaji, tetapi tetap tercatat di kategorinya.</div>
     </>
   );

@@ -152,6 +152,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
         <div className="sub" style={{ fontSize: 10 }}>Pengeluaran bonus tidak mengurangi budget dan tidak masuk cashflow gaji, tetapi tetap tercatat di kategorinya.</div>
       </div>
 
+      <Link href="/liburan" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Pengeluaran liburan</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Lihat total ›</span></Link>
       <Link href="/kualitas" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Kebersihan data</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Cek kualitas data ›</span></Link>
 
       <div className="card">
