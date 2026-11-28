@@ -80,7 +80,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
         </form>
       </div>
 
-      <div className="seg"><Link href="/evaluasi" className="on">Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/aset/insight">Aset</Link></div>
+      <div className="seg"><Link href="/evaluasi" className="on">Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link></div>
 
       {!r.adaData && <div className="note-warn">Belum ada transaksi tervalidasi di periode ini, jadi angka masih nol.</div>}
 

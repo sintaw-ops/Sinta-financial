@@ -22,7 +22,7 @@ export default async function EvalBonus() {
   return (
     <>
       <div className="head"><div><h1>Evaluasi</h1><div className="sub">{tgl(p.start_on)} – {tgl(p.end_on)}</div></div></div>
-      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/aset/insight">Aset</Link></div>
+      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/evaluasi/aset">Aset</Link></div>
       <div className="hero"><div className="top"><span>Bonus masuk periode ini</span></div><div className="big">{rp(total)}</div>
         <div className="track"><i style={{ width: total ? Math.min(100, (dipakai / total) * 100) + "%" : "0%" }} /></div></div>
       <div className="card" style={{ padding: "12px 16px 6px" }}>

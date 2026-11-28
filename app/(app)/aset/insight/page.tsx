@@ -8,10 +8,11 @@ const pct = (n: number) => (n >= 0 ? "+" : "−") + Math.abs(n).toLocaleString("
 
 export default async function Insight() {
   const sb = await supabaseServer();
-  const [{ data }, { accs, saldo }, { data: p }] = await Promise.all([
+  const [{ data }, { accs, saldo }, { data: p }, { data: st }] = await Promise.all([
     sb.from("assets").select("*"),
     saldoAkun(sb),
     sb.from("periods").select("*").lte("start_on", wibTgl(new Date())).gte("end_on", wibTgl(new Date())).maybeSingle(),
+    sb.from("app_settings").select("target_allocation").maybeSingle(),
   ]);
   const aset = (data ?? []) as Aset[];
   const kas = accs.reduce((a, x) => a + (saldo.get(x.id) ?? 0), 0);
@@ -30,6 +31,10 @@ export default async function Insight() {
   const platform = new Map<string, number>();
   aset.forEach((a) => platform.set(a.platform ?? a.name, (platform.get(a.platform ?? a.name) ?? 0) + nilai(a)));
   const top = [...platform.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+  const target = (st?.target_allocation ?? {}) as Record<string, number>;
+  const sumAset = kelas.reduce((s, x) => s + x.n, 0) || 1;
+  const adaTarget = Object.values(target).some((v) => Number(v) > 0);
 
   return (
     <>
@@ -59,13 +64,21 @@ export default async function Insight() {
         <div className="line"><span className="sub">Dana darurat saja</span><b>{bulanan ? (darurat / bulanan).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " bulan" : "-"}</b></div>
       </div>
 
+      <div className="card">
+        <div className="line"><h2>Komposisi vs target</h2><Link href="/aset/target" className="btn link">{adaTarget ? "Ubah target" : "Atur target"}</Link></div>
+        {kelas.map((x) => { const real = Math.round((x.n / sumAset) * 100); const tg = Number(target[x.k] ?? 0); return (
+          <div key={x.k} className="line" style={{ fontSize: 12 }}><span>{KIND[x.k]}</span><b style={{ color: adaTarget && Math.abs(real - tg) >= 5 ? "var(--red)" : "inherit" }}>{real}%{adaTarget ? ` · target ${tg}%` : ""}</b></div>
+        ); })}
+        {!adaTarget && <div className="sub" style={{ fontSize: 10 }}>Belum ada target. Atur supaya selisihnya terlihat di sini dan di Evaluasi.</div>}
+      </div>
+
       {top.length > 0 && (
         <div className="card">
           <h2>Konsentrasi platform</h2>
           {top.map(([n, v]) => <div key={n} className="line" style={{ fontSize: 12 }}><span>{n}</span><b>{total ? Math.round((v / total) * 100) : 0}% · {juta(v)}</b></div>)}
         </div>
       )}
-      <div className="foot">Insight bersifat deskriptif dari data yang kamu catat, bukan rekomendasi investasi. Target komposisi dan konsistensi setoran per periode menyusul.</div>
+      <div className="foot">Insight bersifat deskriptif dari data yang kamu catat, bukan rekomendasi investasi.</div>
     </>
   );
 }
