@@ -95,6 +95,21 @@ async function jadikanTransfer(formData: FormData) {
 }
 
 
+// Pembelian aset (emas dll): jadi transfer ke aset. Jumlah aset sekarang TIDAK diubah (itu diatur di halaman Aset);
+// transaksi sebelum anchor saldo juga tidak mengubah saldo akun, hanya tercatat di riwayat.
+async function jadikanPembelianAset(formData: FormData) {
+  "use server";
+  const sb = await supabaseServer();
+  const id = String(formData.get("id"));
+  const asset_id = String(formData.get("asset_id") ?? "");
+  const qty = Number(String(formData.get("asset_qty") ?? "").replace(",", "."));
+  if (!asset_id || !(qty > 0)) redirect("/inbox?e=" + encodeURIComponent("Pilih aset dan isi jumlah yang dibeli (mis. gram)."));
+  await sb.from("transactions")
+    .update({ direction: "transfer", counter_account_id: null, category_id: null, suggested_category_id: null, fund_source_id: null, asset_id, asset_action: "beli", asset_quantity: qty })
+    .eq("id", id);
+  revalidatePath("/", "layout");
+}
+
 // Uang masuk yang sebenarnya kiriman dari rekening sendiri: jadi transfer, bukan pemasukan.
 async function jadikanTransferMasuk(formData: FormData) {
   "use server";
@@ -122,8 +137,8 @@ const SUMBER: Record<string, string> = {
 const jam = (iso: string) =>
   new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(":", ".");
 
-export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string; akun?: string }> }) {
-  const { sync, akun: filter } = await searchParams;
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string; akun?: string; e?: string }> }) {
+  const { sync, akun: filter, e: galat } = await searchParams;
   const sb = await supabaseServer();
   const [{ data: semua }, { data: cats }, { data: accs }, { data: conn }, { data: sumberDana }, tripOpsi] = await Promise.all([
     sb.from("transactions").select("*").eq("status", "pending").order("occurred_at", { ascending: false }),
@@ -133,6 +148,8 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
     sb.from("fund_sources").select("id,label,kind").neq("kind", "gaji").order("created_at", { ascending: false }),
     muatTripOpsi(sb),
   ]);
+  const { data: asetList } = await sb.from("assets").select("id,name,unit").order("created_at");
+  const asetMap = new Map((asetList ?? []).map((a) => [a.id, a]));
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
   const rows = (semua ?? []).filter((t) => !filter || akun.get(t.account_id) === filter || (t.counter_account_id && akun.get(t.counter_account_id) === filter));
   // pasangan duplikat, supaya jelas mirip dengan transaksi yang mana
@@ -141,9 +158,9 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
     ? await sb.from("transactions").select("id,merchant,direction,amount,account_id,counter_account_id,occurred_at,source,status").in("id", dupIds)
     : { data: [] };
   const dupMap = new Map((dupRows ?? []).map((d) => [d.id, d]));
-  const arah = (t: { direction: string; account_id: string; counter_account_id: string | null }) =>
+  const arah = (t: { direction: string; account_id: string; counter_account_id: string | null; asset_id?: string | null }) =>
     t.direction === "transfer"
-      ? `${akun.get(t.account_id)} → ${t.counter_account_id ? akun.get(t.counter_account_id) : "akun tujuan belum dipilih"}`
+      ? `${akun.get(t.account_id)} → ${t.asset_id ? asetMap.get(t.asset_id)?.name ?? "aset" : t.counter_account_id ? akun.get(t.counter_account_id) : "akun tujuan belum dipilih"}`
       : `${t.direction === "masuk" ? "Masuk ke" : "Keluar dari"} ${akun.get(t.account_id)}`;
   const terakhir = conn?.last_synced_at
     ? new Date(conn.last_synced_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(":", ".")
@@ -164,6 +181,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       </div>
       {conn && <div className="sub">Gmail {conn.email}</div>}
       {sync && <div className="note-warn">{sync}</div>}
+      {galat && <div className="note-warn" role="alert">{galat}</div>}
 
       <div className="chips" role="group" aria-label="Filter akun">
         <a href="/inbox" className={`chip sm ${!filter ? "on" : ""}`}>Semua</a>
@@ -225,7 +243,11 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                     </KategoriKeluar>
                   </div>
                 ) : (
-                  <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span><span className="muted">bukan pengeluaran · saldo {akun.get(t.account_id)} berkurang, {t.counter_account_id ? akun.get(t.counter_account_id) : "tujuan"} bertambah</span></div>
+                  <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span>{t.asset_id ? (
+                    <span className="muted">pembelian aset · {Number(t.asset_quantity)} {asetMap.get(t.asset_id)?.unit}. Transaksi lama tidak mengubah saldo/jumlah aset sekarang.</span>
+                  ) : (
+                    <span className="muted">bukan pengeluaran · saldo {akun.get(t.account_id)} berkurang, {t.counter_account_id ? akun.get(t.counter_account_id) : "tujuan"} bertambah</span>
+                  )}</div>
                 )}
                 {!transfer && (
                   <details className="catatan">
@@ -259,6 +281,17 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   {(accs ?? []).filter((a) => a.id !== t.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
                 <button className="btn pill" style={{ height: 40, whiteSpace: "nowrap" }}>Jadikan transfer</button>
+              </form>
+            )}
+            {!dup && keluar && (asetList ?? []).length > 0 && (
+              <form action={jadikanPembelianAset} className="actions" style={{ marginTop: 2 }}>
+                <input type="hidden" name="id" value={t.id} />
+                <select name="asset_id" required defaultValue="" aria-label="Aset yang dibeli" className="fselect">
+                  <option value="" disabled>Ini pembelian aset…</option>
+                  {(asetList ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <input name="asset_qty" inputMode="decimal" placeholder="Jumlah (gram/koin)" required className="fselect" style={{ width: 120 }} />
+                <button className="btn pill" style={{ height: 40, whiteSpace: "nowrap" }}>Jadikan aset</button>
               </form>
             )}
           </div>
