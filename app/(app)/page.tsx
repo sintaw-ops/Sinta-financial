@@ -94,11 +94,18 @@ export default async function Beranda() {
   const darurat = new Set((accs ?? []).filter((a) => a.is_emergency_fund).map((a) => a.id));
   const keDarurat = (pindah ?? []).filter((t) => darurat.has(t.counter_account_id as string) && !darurat.has(t.account_id as string)).reduce((a, t) => a + Number(t.amount), 0);
   const keluarNyata = semua.filter((t) => !t.asset_id);
-  const totalKeluar = keluarNyata.reduce((a, t) => a + Number(t.amount), 0);
-  const perKat = new Map<string, number>();
-  keluarNyata.forEach((t) => { const k = t.category_id ? kat.get(t.category_id) ?? "Lainnya" : "Tanpa kategori"; perKat.set(k, (perKat.get(k) ?? 0) + Number(t.amount)); });
-  const rincian = [...perKat.entries()].sort((a, b) => b[1] - a[1]);
-  const sisaUang = pemasukan - totalKeluar - totalBeli - keDarurat;
+  const dariBonus = keluarNyata.filter((t) => t.fund_sources && t.fund_sources.kind !== "gaji");
+  const dariGajiNyata = keluarNyata.filter((t) => !t.fund_sources || t.fund_sources.kind === "gaji");
+  const dalamBudget = dariGajiNyata.filter((t) => (t.category_id ? budget.get(t.category_id) ?? 0 : 0) > 0);
+  const luarBudget = dariGajiNyata.filter((t) => !((t.category_id ? budget.get(t.category_id) ?? 0 : 0) > 0));
+  const jml = (a: Tx[]) => a.reduce((x, t) => x + Number(t.amount), 0);
+  const perNama = (a: Tx[]) => {
+    const m = new Map<string, number>();
+    a.forEach((t) => { const k = t.category_id ? kat.get(t.category_id) ?? "Lainnya" : "Tanpa kategori"; m.set(k, (m.get(k) ?? 0) + Number(t.amount)); });
+    return [...m.entries()].sort((x, y) => y[1] - x[1]);
+  };
+  const rDalam = perNama(dalamBudget), rLuar = perNama(luarBudget), rBonus = perNama(dariBonus);
+  const sisaUang = pemasukan - jml(dalamBudget) - jml(luarBudget) - totalBeli - keDarurat;
   const pctMasuk = (v: number) => (pemasukan > 0 ? Math.max(0, Math.min(100, (v / pemasukan) * 100)) : 0);
 
   const msHari = 86_400_000;
@@ -162,12 +169,13 @@ export default async function Beranda() {
         <div className="line" style={{ paddingBottom: 6 }}><h2>Uang masuk, ke mana?</h2><span className="sub">periode ini</span></div>
         <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>Pemasukan riil</b><b>{rp(pemasukan)}</b></div>
         {[
-          { l: "Pengeluaran", v: totalKeluar, c: "var(--teal)" },
-          { l: "Pembelian aset", v: totalBeli, c: "#8A5A00" },
-          { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6" },
+          { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
+          { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
+          { l: "Pembelian aset", v: totalBeli, c: "#8A5A00", n: "" },
+          { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: "" },
         ].map((r) => (
           <div key={r.l} className="crow">
-            <div className="line" style={{ fontSize: 12 }}><span>{r.l}</span><b style={{ fontWeight: 600 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
+            <div className="line" style={{ fontSize: 12 }}><span>{r.l}{r.n && <span className="sub"> · {r.n}</span>}</span><b style={{ fontWeight: 600 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
             <div className="bar"><i style={{ width: pctMasuk(r.v) + "%", background: r.c }} /></div>
           </div>
         ))}
@@ -175,13 +183,21 @@ export default async function Beranda() {
           <b>{sisaUang >= 0 ? "Sisa belum dialokasikan" : "Melebihi pemasukan periode ini"}</b>
           <b style={{ color: sisaUang >= 0 ? "var(--teal)" : "var(--red)" }}>{rp(Math.abs(sisaUang))}</b>
         </div>
-        {sisaUang < 0 && <div className="sub" style={{ fontSize: 10 }}>Dibiayai dari saldo atau bonus periode sebelumnya.</div>}
+        {jml(dariBonus) > 0 && (
+          <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
+            <span className="sub">Dibiayai bonus ({rBonus.map(([k]) => k).join(", ")}), tidak mengurangi sisa</span>
+            <b style={{ fontWeight: 600 }}>{rp(jml(dariBonus))}</b>
+          </div>
+        )}
         <details className="opsi">
           <summary>Rincian pengeluaran ▾</summary>
-          {rincian.length === 0 && <p className="sub" style={{ margin: "6px 0" }}>Belum ada pengeluaran.</p>}
-          {rincian.map(([n, v]) => (
-            <div key={n} className="trow"><span style={{ fontSize: 12 }}>{n}</span><b style={{ fontSize: 12 }}>{rp(v)}</b></div>
+          {([["Dalam budget bulanan", rDalam], ["Di luar budget", rLuar], ["Dibiayai bonus", rBonus]] as [string, [string, number][]][]).filter(([, r]) => r.length > 0).map(([jdl, r]) => (
+            <div key={jdl}>
+              <div className="sub" style={{ paddingTop: 6, fontWeight: 600 }}>{jdl}</div>
+              {r.map(([n, v]) => <div key={n} className="trow"><span style={{ fontSize: 12 }}>{n}</span><b style={{ fontSize: 12 }}>{rp(v)}</b></div>)}
+            </div>
           ))}
+          {keluarNyata.length === 0 && <p className="sub" style={{ margin: "6px 0" }}>Belum ada pengeluaran.</p>}
         </details>
         <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Pemasukan riil tidak termasuk transfer antar rekening, pencairan aset, dan setoran patungan teman.</div>
       </div>
