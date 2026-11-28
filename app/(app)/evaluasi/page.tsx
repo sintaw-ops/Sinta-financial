@@ -80,7 +80,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
         </form>
       </div>
 
-      <div className="seg"><Link href="/evaluasi" className="on">Bulanan</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
+      <div className="seg"><Link href="/evaluasi" className="on">Bulanan</Link><Link href={`/evaluasi/bonus?p=${p.id}`}>Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
 
       {!r.adaData && <div className="note-warn">Belum ada transaksi tervalidasi di periode ini, jadi angka masih nol.</div>}
 
@@ -120,7 +120,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
           if (!b && !u) return null;
           const lewat = u > b;
           return (
-            <div key={c.id} className="crow">
+            <Link key={c.id} href={`/kategori/${c.id}?p=${p.id}`} className="crow" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
               <div className="line" style={{ fontSize: 12 }}>
                 <b style={{ fontWeight: 600 }}>{c.name}</b>
                 <span className="sub" style={lewat ? { color: "var(--red)", fontWeight: 600 } : undefined}>
@@ -128,7 +128,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
                 </span>
               </div>
               <div className={`bar ${lewat ? "over" : ""}`}><i style={{ width: Math.min(100, b ? (u / b) * 100 : 100) + "%" }} /></div>
-            </div>
+            </Link>
           );
         })}
       </div>

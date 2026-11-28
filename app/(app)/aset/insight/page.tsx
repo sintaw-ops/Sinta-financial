@@ -71,7 +71,7 @@ export default async function Insight() {
       <div className="card">
         <div className="line"><h2>Komposisi vs target</h2><Link href="/aset/target" className="btn link">{adaTarget ? "Ubah target" : "Atur target"}</Link></div>
         {KELAS.map(([k, label]) => { const real = Math.round(((nilaiKelas.get(k) ?? 0) / sumAset) * 100); const tg = Number(target[k] ?? 0); return (
-          <div key={k} className="line" style={{ fontSize: 12 }}><span>{label}</span><b style={{ color: adaTarget && Math.abs(real - tg) >= 5 ? "var(--red)" : "inherit" }}>{real}%{adaTarget ? ` · target ${tg}%` : ""}</b></div>
+          <Link key={k} href={`/aset/jenis/${k}`} className="line" style={{ fontSize: 12, color: "inherit", textDecoration: "none" }}><span>{label} ›</span><b style={{ color: adaTarget && Math.abs(real - tg) >= 5 ? "var(--red)" : "inherit" }}>{real}%{adaTarget ? ` · target ${tg}%` : ""}</b></Link>
         ); })}
         {!adaTarget && <div className="sub" style={{ fontSize: 10 }}>Belum ada target. Atur supaya selisihnya terlihat di sini dan di Evaluasi.</div>}
       </div>

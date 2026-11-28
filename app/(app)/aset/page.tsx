@@ -27,7 +27,7 @@ export default async function AsetPage() {
     const m = isi.reduce((a, x) => a + modal(x), 0);
     return { k, isi, n, m };
   }).filter((g) => g.isi.length);
-  const komposisi = [...kelompok.map((g) => ({ nama: KIND[g.k], n: g.n })), { nama: "Kas", n: kas }].filter((x) => x.n > 0);
+  const komposisi = [...kelompok.map((g) => ({ k: g.k, nama: KIND[g.k], n: g.n })), { k: "kas", nama: "Kas", n: kas }].filter((x) => x.n > 0);
 
   const darurat = accs.filter((a) => a.is_emergency_fund).reduce((s, a) => s + (saldo.get(a.id) ?? 0), 0);
   const pengeluaran = p ? (await ringkas(sb, p as Periode)).pengeluaran : 0;
@@ -61,10 +61,10 @@ export default async function AsetPage() {
         <div className="card">
           <h2>Komposisi</h2>
           {komposisi.map((x) => (
-            <div key={x.nama} className="crow">
-              <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>{x.nama}</b><span className="sub">{Math.round((x.n / total) * 100)}%</span></div>
+            <Link key={x.nama} href={`/aset/jenis/${x.k}`} className="crow" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
+              <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>{x.nama}</b><span className="sub">{Math.round((x.n / total) * 100)}% ›</span></div>
               <div className="bar"><i style={{ width: (x.n / total) * 100 + "%" }} /></div>
-            </div>
+            </Link>
           ))}
         </div>
       )}

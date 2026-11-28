@@ -60,7 +60,7 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
           {daftar.map((x) => <option key={x.id} value={x.id}>{tgl(x.start_on)} – {tgl(x.end_on)}</option>)}
         </select><button className="btn pill" style={{ height: 40, marginLeft: 6 }}>Lihat</button></form>
       </div>
-      <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Bulanan</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset" className="on">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
+      <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Bulanan</Link><Link href={`/evaluasi/bonus?p=${p.id}`}>Bonus</Link><Link href="/evaluasi/aset" className="on">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
       {aset.length === 0 && <div className="note-warn">Belum ada aset tercatat. Tambahkan di tab Rencana.</div>}
 
       <div className="card" style={{ display: "flex", flexDirection: "row", alignItems: "stretch", padding: "14px 0", gap: 0 }}>
@@ -99,10 +99,10 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
         <div className="card">
           <h2>Perubahan nilai per jenis aset, periode ini</h2>
           {kinds.sort((a, b) => t.perKind[b] - t.perKind[a]).map((k) => (
-            <div key={k}>
-              <div className="line" style={{ fontSize: 12 }}><b>{KIND[k]}</b><b style={{ color: t.perKind[k] >= 0 ? "var(--teal)" : "var(--red)" }}>{sg(t.perKind[k])}</b></div>
+            <Link key={k} href={`/aset/jenis/${k}`} style={{ display: "block", color: "inherit", textDecoration: "none" }}>
+              <div className="line" style={{ fontSize: 12 }}><b>{KIND[k]} ›</b><b style={{ color: t.perKind[k] >= 0 ? "var(--teal)" : "var(--red)" }}>{sg(t.perKind[k])}</b></div>
               <div style={{ height: 5, borderRadius: 3, background: "#E6E2D9", margin: "2px 0 8px" }}><div style={{ height: 5, borderRadius: 3, width: `${(Math.abs(t.perKind[k]) / maksK) * 100}%`, background: t.perKind[k] >= 0 ? "#0B6B5D" : "#B3261E" }} /></div>
-            </div>
+            </Link>
           ))}
           <div className="sub" style={{ fontSize: 10 }}>Termasuk setoran dan perubahan harga.</div>
         </div>
@@ -114,10 +114,10 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
         <h2>Aktivitas periode ini</h2>
         <div className="line" style={{ fontSize: 12 }}><b>Pembelian aset</b><span className="sub">{t.beli ? rp(t.beli) : "Tidak ada"}</span></div>
         <div className="line" style={{ fontSize: 12 }}><b>Pencairan</b><span className="sub">{t.cair ? rp(t.cair) : "Tidak ada"}</span></div>
-        <div className="line" style={{ fontSize: 12 }}><b>Komposisi vs target</b>
+        <Link href={terjauh ? `/aset/jenis/${terjauh.k}` : "/aset/insight"} className="line" style={{ fontSize: 12, color: "inherit", textDecoration: "none" }}><b>Komposisi vs target ›</b>
           <span style={{ color: adaTarget && terjauh && Math.abs(terjauh.real - terjauh.tgt) >= 5 ? "var(--red)" : "var(--muted)", textAlign: "right" }}>
             {!adaTarget ? <Link href="/aset/target" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target</Link> : terjauh ? `${terjauh.label} ${Math.round(terjauh.real)}% (target ${Math.round(terjauh.tgt)}%)` : "-"}
-          </span></div>
+          </span></Link>
         <div className="line" style={{ fontSize: 12 }}><b>Ketahanan</b><span className="sub">{bulanan ? (likuid / bulanan).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " bulan pengeluaran" : "-"}</span></div>
         <div className="line" style={{ fontSize: 12 }}><b>Dana darurat</b><span className="sub">{tDarurat ? Math.round((darurat / tDarurat) * 100) + "% dari target" : <Link href="/aset/dana-darurat" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target</Link>}</span></div>
       </div>

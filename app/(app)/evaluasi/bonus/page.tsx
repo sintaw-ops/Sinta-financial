@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
-import { wibTgl } from "@/lib/periode";
+import { wibTgl, type Periode } from "@/lib/periode";
 
-export default async function EvalBonus() {
+export default async function EvalBonus({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+  const { p: pid } = await searchParams;
   const sb = await supabaseServer();
   const today = wibTgl(new Date());
-  const { data: p } = await sb.from("periods").select("*").lte("start_on", today).gte("end_on", today).maybeSingle();
+  const { data: ps } = await sb.from("periods").select("*").order("start_on", { ascending: false });
+  const daftar = (ps ?? []) as Periode[];
+  const p = daftar.find((x) => x.id === pid) ?? daftar.find((x) => x.start_on <= today && x.end_on >= today) ?? daftar[0];
   if (!p) return <div className="card">Belum ada periode aktif.</div>;
   const awal = p.start_on + "T00:00:00+07:00", akhir = p.end_on + "T23:59:59+07:00";
   const [{ data: masuk }, { data: pakai }, { data: accs }] = await Promise.all([
@@ -21,8 +24,11 @@ export default async function EvalBonus() {
 
   return (
     <>
-      <div className="head"><div><h1>Evaluasi</h1><div className="sub">{tgl(p.start_on)} – {tgl(p.end_on)}</div></div></div>
-      <div className="seg"><Link href="/evaluasi">Bulanan</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
+      <div className="head"><div><h1>Evaluasi</h1><div className="sub">{tgl(p.start_on)} – {tgl(p.end_on)}</div></div>
+        <form><select name="p" defaultValue={p.id} aria-label="Pilih periode" style={{ width: "auto", height: 40 }}>
+          {daftar.map((x) => <option key={x.id} value={x.id}>{tgl(x.start_on)} – {tgl(x.end_on)}</option>)}
+        </select><button className="btn pill" style={{ height: 40, marginLeft: 6 }}>Lihat</button></form></div>
+      <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Bulanan</Link><Link href={`/evaluasi/bonus?p=${p.id}`} className="on">Bonus</Link><Link href={`/evaluasi/aset?p=${p.id}`}>Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
       <div className="hero"><div className="top"><span>Bonus masuk periode ini</span></div><div className="big">{rp(total)}</div>
         <div className="track"><i style={{ width: total ? Math.min(100, (dipakai / total) * 100) + "%" : "0%" }} /></div></div>
       <div className="card" style={{ padding: "12px 16px 6px" }}>

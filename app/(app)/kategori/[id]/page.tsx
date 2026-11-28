@@ -6,8 +6,9 @@ import { wibTgl } from "@/lib/periode";
 
 type Tx = { id: string; amount: number; merchant: string | null; occurred_at: string; account_id: string; fund_sources: { kind: string; label: string } | null };
 
-export default async function Kategori({ params }: { params: Promise<{ id: string }> }) {
+export default async function Kategori({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ p?: string }> }) {
   const { id } = await params;
+  const { p: pid } = await searchParams;
   const sb = await supabaseServer();
   const { data: kat } = await sb.from("categories").select("id,name").eq("id", id).maybeSingle();
   if (!kat) notFound();
@@ -18,7 +19,8 @@ export default async function Kategori({ params }: { params: Promise<{ id: strin
     sb.from("accounts").select("id,name"),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
-  const rows = (txs ?? []) as unknown as Tx[];
+  const terpilih = (periods ?? []).find((x) => x.id === pid);
+  const rows = ((txs ?? []) as unknown as Tx[]).filter((t) => !terpilih || (wibTgl(t.occurred_at) >= terpilih.start_on && wibTgl(t.occurred_at) <= terpilih.end_on));
   const grup = new Map<string, { label: string; rows: Tx[] }>();
   for (const t of rows) {
     const d = wibTgl(t.occurred_at);
@@ -33,9 +35,9 @@ export default async function Kategori({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <div className="head"><div><h1>{kat.name}</h1><div className="sub">Riwayat transaksi tervalidasi</div></div><Link href="/" className="btn link">Kembali</Link></div>
-      <div className="hero"><div className="top"><span>Total seluruh riwayat</span></div><div className="big">{rp(total)}</div><div className="sub" style={{ color: "inherit", opacity: 0.8 }}>{rows.length} transaksi</div></div>
-      {rows.length === 0 && <div className="card sub">Belum ada transaksi tervalidasi di kategori ini.</div>}
+      <div className="head"><div><h1>{kat.name}</h1><div className="sub">{terpilih ? `Periode ${tgl(terpilih.start_on)} – ${tgl(terpilih.end_on)}` : "Riwayat transaksi tervalidasi"}</div></div><Link href={pid ? "/" : "/"} className="btn link" prefetch={false}>Kembali</Link></div>
+      <div className="hero"><div className="top"><span>{terpilih ? "Total periode ini" : "Total seluruh riwayat"}</span></div><div className="big">{rp(total)}</div><div className="sub" style={{ color: "inherit", opacity: 0.8 }}>{rows.length} transaksi</div></div>
+      {rows.length === 0 && <div className="card sub">{terpilih ? "Belum ada transaksi tervalidasi di kategori ini pada periode ini." : "Belum ada transaksi tervalidasi di kategori ini."}</div>}
       {[...grup.values()].map((g) => (
         <div key={g.label} className="card" style={{ padding: "12px 16px 6px" }}>
           <div className="line" style={{ paddingBottom: 6 }}><h2>Periode {g.label}</h2><h2>{rp(g.rows.reduce((a, t) => a + Number(t.amount), 0))}</h2></div>
@@ -50,6 +52,7 @@ export default async function Kategori({ params }: { params: Promise<{ id: strin
           ))}
         </div>
       ))}
+      {terpilih && <Link href={`/kategori/${id}`} className="sub" style={{ display: "block", textAlign: "center", color: "var(--teal)", fontWeight: 700 }}>Lihat semua periode ›</Link>}
       <div className="foot">Transaksi bersumber Bonus/pencairan ditandai dan tidak mengurangi budget bulanan.</div>
     </>
   );

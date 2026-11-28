@@ -179,7 +179,7 @@ export default async function Beranda() {
           const pct = b ? Math.min(100, (u / b) * 100) : 0;
           const lunas = b > 0 && u >= b;
           return (
-            <Link key={c.id} href={`/kategori/${c.id}`} className="crow" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
+            <Link key={c.id} href={`/kategori/${c.id}?p=${period.id}`} className="crow" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
               <div className="line" style={{ fontSize: 12 }}>
                 <b style={{ fontWeight: 600 }}>{c.name}</b>
                 {lunas && u === b ? <span className="lunas">Lunas</span>
@@ -191,7 +191,7 @@ export default async function Beranda() {
         })}
       </div>
 
-      <Link href="/aset/riwayat" style={{ textDecoration: "none", color: "inherit" }}>
+      <div>
         <div className="card" style={{ padding: "12px 16px 4px" }}>
           <div className="line" style={{ paddingBottom: 6 }}><h2>Transaksi aset</h2><h2>{rp(totalBeli)}</h2></div>
           {(txAset ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada pembelian atau pencairan aset periode ini.</p>}
@@ -210,7 +210,7 @@ export default async function Beranda() {
           })}
           <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Tidak dihitung sebagai pengeluaran.</div>
         </div>
-      </Link>
+      </div>
 
       <div className="card" style={{ padding: "12px 16px 4px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Hari ini</h2><h2>{rp(totalHariIni)}</h2></div>
