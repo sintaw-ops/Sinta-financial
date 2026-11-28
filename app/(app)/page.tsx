@@ -226,7 +226,7 @@ export default async function Beranda() {
         {[
           { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
           { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
-          { l: "Bayar tagihan kartu kredit", v: bayarKartu, c: "#6b4aa3", n: "belanja periode lalu" },
+          { l: "Bayar kartu kredit", v: bayarKartu, c: "#6b4aa3", n: "tagihan belanja periode lalu" },
           { l: "Pembelian aset", v: totalBeli, c: "#8A5A00", n: "" },
           { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: "" },
         ].map((r) => (
