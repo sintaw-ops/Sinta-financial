@@ -1,4 +1,5 @@
 import type { Row } from "./extract";
+import { counterDari } from "./util";
 
 const OWN_NAME = (process.env.OWN_NAME ?? "SINTA WULANDARI").toUpperCase();
 const BULAN: Record<string, string> = {
@@ -13,8 +14,8 @@ export type PdfTx = {
   note: string; dedupeKey: string; counterBank: string | null; incomeType: string | null; saldoSetelah: number;
 };
 export type PdfHasil = {
-  bank: "Sinarmas"; rekening: string | null; periode: { dari: string; sampai: string } | null;
-  saldoAwal: number | null; saldoAkhir: number | null; tx: PdfTx[]; gagal: string[]; pindahSendiri: number;
+  bank: "Sinarmas" | "Jago" | "Jenius"; rekening: string | null; periode: { dari: string; sampai: string } | null;
+  saldoAwal: number | null; saldoAkhir: number | null; tx: PdfTx[]; gagal: string[]; pindahSendiri: number; abaikan?: number; abaikanNet?: number;
 };
 
 export const adalahSinarmas = (rows: Row[]) =>
@@ -64,7 +65,7 @@ export function parseSinarmas(rows: Row[]): PdfHasil {
     const nama = b.det.find((x) => /[A-Za-z]/.test(x) && !/^PT |Bank/i.test(x)) ?? "";
     const bankLawan = b.det.join(" ");
     const milikSendiri = nama.toUpperCase() === OWN_NAME;
-    const counter = /jago/i.test(bankLawan) ? "Jago" : /jenius|smbc/i.test(bankLawan) ? "Jenius" : null;
+    const counter = counterDari(bankLawan);
     const ket = b.ket.join(" ").trim();
     let direction: PdfTx["direction"] = arah;
     let incomeType: string | null = null;

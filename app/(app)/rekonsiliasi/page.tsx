@@ -11,7 +11,7 @@ export default async function Rekon() {
   const akun = new Map((accs ?? []).map((a) => [a.id, a]));
 
   const kartu = await Promise.all((imps ?? []).map(async (i) => {
-    const meta = (() => { try { return JSON.parse(i.note ?? "{}"); } catch { return {}; } })() as { dari?: string; sampai?: string; saldoAwal?: number; gagal?: string[] };
+    const meta = (() => { try { return JSON.parse(i.note ?? "{}"); } catch { return {}; } })() as { dari?: string; sampai?: string; saldoAwal?: number; gagal?: string[]; abaikanNet?: number };
     const a = akun.get(i.account_id);
     let aplikasi: number | null = null;
     if (a && meta.sampai) {
@@ -23,7 +23,7 @@ export default async function Rekon() {
         return s + n; // sisi tujuan transfer
       }, 0);
     }
-    const bank = i.bank_ending_balance === null ? null : Number(i.bank_ending_balance);
+    const bank = i.bank_ending_balance === null ? null : Number(i.bank_ending_balance) - Number(meta.abaikanNet ?? 0); // pindah kantong/kartu yang dilewati tidak ada di aplikasi
     const selisih = bank !== null && aplikasi !== null ? Math.round((aplikasi - bank) * 100) / 100 : null;
     return { i, meta, nama: a?.name ?? "-", bank, aplikasi, selisih };
   }));

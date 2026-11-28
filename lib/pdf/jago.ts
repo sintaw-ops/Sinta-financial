@@ -1,0 +1,74 @@
+import type { Row } from "./extract";
+import type { PdfHasil, PdfTx } from "./sinarmas";
+import { BULAN_PANJANG, counterDari, hariTerakhir, numId, tglIso } from "./util";
+
+const OWN_NAME = (process.env.OWN_NAME ?? "SINTA WULANDARI").toUpperCase();
+const TGL = /^(\d{2}) ([A-Za-z]{3}) (\d{4})$/;
+const JAM = /^(\d{2})\.(\d{2})$/;
+const AMT = /^[+-]\d[\d.]*(,\d+)?$/;
+const FOOTER = /Laporan Keuangan Bulanan|PT Bank Jago|merupakan peserta|www\.jago\.com|Tanggal & Waktu/i;
+
+export const adalahJago = (rows: Row[]) =>
+  rows.slice(0, 60).some((r) => r.some((i) => /Laporan Keuangan Bulanan/i.test(i.s))) && rows.slice(0, 80).some((r) => r.some((i) => /Jago/i.test(i.s)));
+
+export function parseJago(rows: Row[]): PdfHasil {
+  const h: PdfHasil = { bank: "Jago", rekening: null, periode: null, saldoAwal: null, saldoAkhir: null, tx: [], gagal: [], pindahSendiri: 0, abaikan: 0 };
+  for (const r of rows.slice(0, 40)) {
+    const t = r.map((i) => i.s).join(" ");
+    const per = t.match(/Bulanan\s+([A-Za-z]+)\s+(\d{4})/);
+    if (per && BULAN_PANJANG[per[1].toLowerCase()]) {
+      const m = Number(BULAN_PANJANG[per[1].toLowerCase()]), y = Number(per[2]);
+      h.periode = { dari: `${y}-${String(m).padStart(2, "0")}-01`, sampai: `${y}-${String(m).padStart(2, "0")}-${hariTerakhir(y, m)}` };
+    }
+    if (/Saldo akhir pada/i.test(t)) { const n = [...r].reverse().find((i) => /^[\d.]+,\d{2}$/.test(i.s)); if (n) h.saldoAkhir = numId(n.s); }
+  }
+
+  type Blok = { tgl: string; jam: string | null; src: string[]; det: string[]; note: string[]; amt: string | null };
+  const blok: Blok[] = [];
+  let cur: Blok | null = null;
+  for (const r of rows) {
+    const teks = r.map((i) => i.s).join(" ");
+    if (FOOTER.test(teks)) { continue; }
+    const a = r[0];
+    if (a && a.x < 30 && TGL.test(a.s) && r.some((i) => AMT.test(i.s) && i.x > 380 && i.x < 520)) {
+      const m = a.s.match(TGL)!;
+      cur = { tgl: tglIso(m[1], m[2], m[3]), jam: null, src: [], det: [], note: [], amt: null };
+      blok.push(cur);
+    } else if (a && a.x < 30 && !JAM.test(a.s)) { cur = null; continue; } // judul kantong / ringkasan
+    if (!cur) continue;
+    for (const it of r) {
+      if (it.x < 30) { const j = it.s.match(JAM); if (j) cur.jam = `${j[1]}:${j[2]}`; }
+      else if (AMT.test(it.s) && it.x > 380 && it.x < 520) cur.amt = it.s;
+      else if (it.x >= 100 && it.x < 200) cur.src.push(it.s);
+      else if (it.x >= 200 && it.x < 295) cur.det.push(it.s);
+      else if (it.x >= 295 && it.x < 400) cur.note.push(it.s);
+    }
+  }
+
+  for (const b of blok) {
+    if (!b.amt) { h.gagal.push(`${b.tgl} ${b.src.join(" ")}`.trim()); continue; }
+    const jenis = b.det.find((d) => !d.startsWith("ID#")) ?? "";
+    const id = b.det.find((d) => d.startsWith("ID#"))?.slice(3).trim();
+    if (/Kantong/i.test(jenis) || b.src.some((s) => /Pindah uang antar Kantong/i.test(s))) { h.abaikan = (h.abaikan ?? 0) + 1; h.abaikanNet = (h.abaikanNet ?? 0) + (b.amt.startsWith("+") ? 1 : -1) * numId(b.amt); continue; }
+    const amount = numId(b.amt);
+    const arah = b.amt.startsWith("+") ? "masuk" : "keluar";
+    const nama = b.src[0] ?? "";
+    const sisa = b.src.slice(1).join(" ");
+    const sendiri = nama.toUpperCase() === OWN_NAME;
+    const counter = sendiri ? counterDari(sisa) : null;
+    let direction: PdfTx["direction"] = arah;
+    let incomeType: string | null = null;
+    if (sendiri) {
+      h.pindahSendiri++;
+      if (arah === "keluar" && counter) direction = "transfer";
+      else if (arah === "masuk") incomeType = "transfer_antar_akun";
+    }
+    const merchant = /^Bunga$/i.test(nama) ? "Bunga Jago" : nama || jenis || "Transaksi";
+    h.tx.push({
+      direction, amount, merchant, note: b.note.join(" ").trim(), counterBank: direction === "transfer" ? counter : null, incomeType,
+      occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
+      dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
+    });
+  }
+  return h;
+}

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { pdfRows } from "@/lib/pdf/extract";
-import { adalahSinarmas, parseSinarmas } from "@/lib/pdf/sinarmas";
+import { bacaMutasi } from "@/lib/pdf";
 
 export const maxDuration = 60;
 
@@ -22,17 +22,17 @@ async function baca(formData: FormData) {
     const m = e instanceof Error ? e.message : "";
     return gagal(/password/i.test(m) ? "PDF ini terkunci atau sandinya salah." : "PDF tidak bisa dibaca.");
   }
-  if (!adalahSinarmas(rows)) return gagal("Format belum dikenali. Saat ini baru mutasi Sinarmas yang didukung; Jago dan Jenius menyusul.");
+  const h = bacaMutasi(rows);
+  if (!h) return gagal("Format belum dikenali. Yang didukung: mutasi bulanan Jago, Jenius (Active Balance), dan Sinarmas.");
 
   const sb = await supabaseServer();
   const { data: u } = await sb.auth.getUser();
   if (!u.user) redirect("/login");
   const [{ data: akun }, { data: accs }] = await Promise.all([
-    sb.from("accounts").select("id").eq("name", "Sinarmas").single(),
+    sb.from("accounts").select("id").eq("name", h.bank).single(),
     sb.from("accounts").select("id,name"),
   ]);
-  if (!akun) return gagal("Akun Sinarmas tidak ditemukan.");
-  const h = parseSinarmas(rows);
+  if (!akun) return gagal(`Akun ${h.bank} tidak ditemukan.`);
   if (!h.tx.length) return gagal("Tidak ada transaksi terbaca di PDF ini.");
   const idByName = new Map((accs ?? []).map((a) => [a.name, a.id]));
 
@@ -61,10 +61,10 @@ async function baca(formData: FormData) {
     user_id: u.user.id, account_id: akun.id, period_id: per?.[0]?.id ?? null, file_name: file.name,
     rows_total: h.tx.length, rows_new: baru, rows_matched: sudahAda, rows_duplicate: duplikat,
     bank_ending_balance: h.saldoAkhir, status: "perlu_dicek",
-    note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal }),
+    note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal, abaikanNet: h.abaikanNet ?? 0, bank: h.bank }),
   });
   revalidatePath("/", "layout");
-  redirect(`/impor?ok=1&total=${h.tx.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}`);
+  redirect(`/impor?ok=1&total=${h.tx.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}&abaikan=${h.abaikan ?? 0}&bank=${h.bank}`);
 }
 
 export default async function Impor({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -76,12 +76,13 @@ export default async function Impor({ searchParams }: { searchParams: Promise<Re
 
       {q.ok && (
         <div className="card warn">
-          <h2>Hasil pembacaan</h2>
+          <h2>Hasil pembacaan{q.bank ? ` · ${q.bank}` : ""}</h2>
           <div className="line"><span className="sub">Transaksi terbaca</span><b>{q.total}</b></div>
           <div className="line"><span className="sub">Masuk ke Inbox sebagai Pending</span><b>{q.baru}</b></div>
           <div className="line"><span className="sub">Duplikat dilewati (ID sama)</span><b>{q.ada}</b></div>
           <div className="line"><span className="sub">Kemungkinan duplikat email (perlu dicek)</span><b>{q.dup}</b></div>
           <div className="line"><span className="sub">Pindah antar akun sendiri</span><b>{q.pindah}</b></div>
+          {Number(q.abaikan) > 0 && <div className="line"><span className="sub">Pindah kantong/kartu sendiri, dilewati</span><b>{q.abaikan}</b></div>}
           <div className="line"><span className="sub">Perlu dicek manual (baris tidak terbaca)</span><b>{q.gagal}</b></div>
           <Link href="/inbox" className="btn">Buka Inbox</Link>
         </div>
@@ -90,7 +91,7 @@ export default async function Impor({ searchParams }: { searchParams: Promise<Re
       <form action={baca} className="fgroup" style={{ gap: 12 }}>
         <label className="fgroup"><span className="flabel">Berkas mutasi (PDF)</span><input name="pdf" type="file" accept="application/pdf" required style={{ height: "auto", padding: 10 }} /></label>
         <label className="fgroup"><span className="flabel">Sandi, jika PDF terkunci (contoh format tanggal lahir DDMMYYYY)</span><input name="sandi" type="password" autoComplete="off" /></label>
-        <div className="sub" style={{ fontSize: 10 }}>Sandi hanya dipakai untuk membuka berkas dan tidak disimpan. Saat ini yang didukung: mutasi Sinarmas. Jago dan Jenius menyusul.</div>
+        <div className="sub" style={{ fontSize: 10 }}>Sandi hanya dipakai untuk membuka berkas dan tidak disimpan. Yang didukung: mutasi bulanan Jago (per kantong), Jenius (Active Balance), dan Sinarmas. Bank dikenali otomatis dari isi PDF.</div>
         {q.e && <p className="err">{q.e}</p>}
         <button className="btn block">Baca dan masukkan ke Inbox</button>
         <div className="foot">Semuanya tetap harus divalidasi sebelum masuk dashboard.</div>
