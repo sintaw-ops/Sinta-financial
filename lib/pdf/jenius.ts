@@ -1,6 +1,6 @@
 import type { Row } from "./extract";
 import type { PdfHasil, PdfTx } from "./sinarmas";
-import { BULAN_PANJANG, counterDari, hariTerakhir, numEn, tglIso } from "./util";
+import { BULAN_PANJANG, counterDari, hariTerakhir, numEn, numId, tglIso } from "./util";
 
 const OWN_NAME = (process.env.OWN_NAME ?? "SINTA WULANDARI").toUpperCase();
 const TGL = /^(\d{2}) ([A-Za-z]{3}) (\d{4})$/;
@@ -75,6 +75,87 @@ export function parseJenius(rows: Row[]): PdfHasil {
       counterBank: sendiri ? counter : null, incomeType,
       occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
       dedupeKey: b.id ? `jenpdf:${b.id}` : `jenpdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
+    });
+  }
+  return h;
+}
+
+// ---------- Format e-Statement SMBC (2026, Bahasa Indonesia): kolom Tanggal | Keterangan | Tipe | Debit | Kredit | Saldo ----------
+export const adalahJeniusBaru = (rows: Row[]) =>
+  rows.slice(0, 60).some((r) => r.some((i) => /Ringkasan Anda/.test(i.s))) && rows.slice(0, 60).some((r) => r.some((i) => /SMBC/i.test(i.s)));
+
+const NUM_ID = /^\d[\d.]*,\d{2}$/;
+const ID_BANK = /^(\d{8}[A-Z]{4}[A-Z0-9]{8,}|[0-9a-f]{24})$/;
+
+export function parseJeniusBaru(rows: Row[]): PdfHasil {
+  const h: PdfHasil = { bank: "Jenius", rekening: null, periode: null, saldoAwal: null, saldoAkhir: null, tx: [], gagal: [], pindahSendiri: 0, abaikan: 0 };
+  for (const r of rows.slice(0, 12)) {
+    const t = r.map((i) => i.s).join(" ");
+    const per = t.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    if (per && BULAN_PANJANG[per[3].toLowerCase()] && !h.periode) {
+      const m = Number(BULAN_PANJANG[per[3].toLowerCase()]), y = Number(per[4]);
+      h.periode = { dari: `${y}-${String(m).padStart(2, "0")}-01`, sampai: `${y}-${String(m).padStart(2, "0")}-${hariTerakhir(y, m)}` };
+    }
+  }
+
+  // hanya rekening "Saldo Aktif IDR" yang dihitung (Cash Cow, Flexi Saver, kartu = di luar saldo harian)
+  type Blok = { tgl: string; det: string[]; tipe: string[]; debit: string | null; kredit: string | null; saldo: string | null };
+  const blok: Blok[] = [];
+  let cur: Blok | null = null;
+  let utama = false;
+  for (const r of rows) {
+    const a = r[0];
+    if (r.some((i) => i.s === "Saldo Aktif IDR")) { utama = true; cur = null; continue; }
+    if (!utama) continue;
+    if (a && a.x < 40 && a.s === "Total") {
+      const n = r.filter((i) => NUM_ID.test(i.s));
+      if (n.length) h.saldoAkhir = numId(n[n.length - 1].s);
+      utama = false; cur = null; continue;
+    }
+    if (r.some((i) => i.s === "SALDO SEBELUMNYA")) {
+      const n = r.filter((i) => NUM_ID.test(i.s));
+      if (n.length && h.saldoAwal === null) h.saldoAwal = numId(n[n.length - 1].s);
+      cur = null; continue;
+    }
+    if (a && a.x < 40 && TGL.test(a.s)) {
+      const m = a.s.match(TGL)!;
+      cur = { tgl: tglIso(m[1], m[2], m[3]), det: [], tipe: [], debit: null, kredit: null, saldo: null };
+      blok.push(cur);
+    } else if (a && a.x < 100) { cur = null; continue; } // header, footer, judul
+    if (!cur) continue;
+    for (const it of r) {
+      if (it.x < 100) continue;
+      if (NUM_ID.test(it.s) && it.x >= 350) {
+        if (it.x < 420) cur.debit = it.s; else if (it.x < 495) cur.kredit = it.s; else cur.saldo = it.s;
+      } else if (it.x >= 255 && it.x < 350) cur.tipe.push(it.s);
+      else if (it.x < 255) cur.det.push(it.s);
+    }
+  }
+
+  for (const b of blok) {
+    const nominal = b.debit ?? b.kredit;
+    if (!nominal) { h.gagal.push(`${b.tgl} ${b.det.join(" ")}`.trim()); continue; }
+    const amount = numId(nominal);
+    const arah = b.kredit ? "masuk" : "keluar";
+    const id = b.det.find((d) => ID_BANK.test(d));
+    const teks = b.det.filter((d) => !ID_BANK.test(d)).join(" ").trim();
+    const tipe = b.tipe.join(" ").trim();
+    const kartu = /Credit Card Payment/i.test(teks) || /Credit Card Payment/i.test(tipe);
+    const sendiri = teks.toUpperCase().startsWith(OWN_NAME);
+    const counter = kartu ? "CC Jenius" : sendiri ? counterDari(teks) : null;
+    let direction: PdfTx["direction"] = arah;
+    let incomeType: string | null = null;
+    if (kartu) direction = "transfer";
+    else if (sendiri) {
+      h.pindahSendiri++;
+      if (arah === "keluar" && counter) direction = "transfer";
+      else if (arah === "masuk") incomeType = "transfer_antar_akun";
+    }
+    const merchant = kartu ? "Bayar kartu kredit Jenius" : /Biaya/i.test(tipe) ? "Biaya Jenius" : sendiri ? "SINTA WULANDARI" : teks.replace(/\s+PT\.?\s+BANK.*$/i, "").trim() || tipe || "Transaksi";
+    h.tx.push({
+      direction, amount, merchant, note: tipe.slice(0, 120), counterBank: counter, incomeType,
+      occurredAt: `${b.tgl}T12:00:00+07:00`, saldoSetelah: b.saldo ? numId(b.saldo) : 0,
+      dedupeKey: id ? `jenpdf:${id}` : `jenpdf:${b.tgl}:${arah}:${amount}:${b.saldo ?? ""}`,
     });
   }
   return h;
