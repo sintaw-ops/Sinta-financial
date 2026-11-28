@@ -59,3 +59,19 @@ export async function parseBagi(sb: SupabaseClient, fd: FormData, amount: number
 /** Porsi yang dihitung sebagai biaya trip: porsi saya kalau diisi, jika tidak seluruh nominal. */
 export const porsi = (t: { amount: number | string; my_share?: number | string | null }) =>
   t.my_share === null || t.my_share === undefined ? Number(t.amount) : Number(t.my_share);
+
+/** Porsiku dari pengeluaran tunai / dibayarin teman (trip_ledger), per trip. */
+export async function porsiLedgerPerTrip(sb: SupabaseClient): Promise<Map<string, number>> {
+  const [{ data: ms }, { data: led }] = await Promise.all([
+    sb.from("trip_members").select("id,trip_id,is_me").eq("is_me", true),
+    sb.from("trip_ledger").select("trip_id,amount,split_with"),
+  ]);
+  const meOf = new Map((ms ?? []).map((m) => [m.trip_id as string, m.id as string]));
+  const out = new Map<string, number>();
+  for (const l of led ?? []) {
+    const me = meOf.get(l.trip_id as string);
+    const sw = (l.split_with ?? []) as string[];
+    if (me && sw.includes(me) && sw.length) out.set(l.trip_id as string, (out.get(l.trip_id as string) ?? 0) + Number(l.amount) / sw.length);
+  }
+  return out;
+}

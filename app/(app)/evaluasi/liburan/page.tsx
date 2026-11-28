@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
-import { porsi } from "@/lib/trip";
+import { porsi, porsiLedgerPerTrip } from "@/lib/trip";
 
 type Tx = {
   id: string; amount: number; merchant: string | null; occurred_at: string; account_id: string;
@@ -51,6 +51,7 @@ export default async function EvaluasiLiburan() {
   });
   const perBulan = [...bulan.entries()].sort((a, b) => b[0].localeCompare(a[0]));
 
+  const ledgerPorsi = await porsiLedgerPerTrip(sb);
   return (
     <>
       <div className="head"><div><h1>Liburan</h1><div className="sub">Semua pengeluaran kategori Liburan yang sudah divalidasi</div></div></div>
@@ -60,7 +61,7 @@ export default async function EvaluasiLiburan() {
         {(trips ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada trip. Buat di Rencana liburan.</p>}
         {(trips ?? []).map((t) => {
           const est = (tItems ?? []).filter((i) => i.trip_id === t.id).reduce((a, i) => a + Number(i.est_amount), 0);
-          const real = (tTx ?? []).filter((x) => x.trip_id === t.id).reduce((a, x) => a + porsi(x), 0);
+          const real = (tTx ?? []).filter((x) => x.trip_id === t.id).reduce((a, x) => a + porsi(x), 0) + (ledgerPorsi.get(t.id) ?? 0);
           const pct = est > 0 ? Math.min(100, Math.round((real / est) * 100)) : 0;
           const lebih = est > 0 && real > est;
           return (
