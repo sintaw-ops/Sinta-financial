@@ -119,7 +119,8 @@ export default async function Beranda() {
   const msHari = 86_400_000;
   const total = Math.round((new Date(period.end_on).getTime() - new Date(period.start_on).getTime()) / msHari) + 1;
   const ke = Math.min(total, Math.max(1, Math.round((new Date(today).getTime() - new Date(period.start_on).getTime()) / msHari) + 1));
-  const persen = totalBudget ? Math.min(100, Math.round((totalPakai / totalBudget) * 100)) : 0;
+  const pakaiBudget = jml(dalamBudget);
+  const persen = totalBudget ? Math.min(100, Math.round((pakaiBudget / totalBudget) * 100)) : 0;
   const d = new Date();
   const tglPanjang = `${HARI[new Date(today + "T12:00:00+07:00").getUTCDay()]}, ${d.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })}`;
   const hariIni = semua.filter((t) => wib(t.occurred_at) === today);
@@ -162,11 +163,11 @@ export default async function Beranda() {
 
       <div className="hero">
         <div className="top"><span>Sisa budget pengeluaran</span><span>Hari ke-{ke} dari {total}</span></div>
-        <div className="big">{rp(totalBudget - totalPakai)}</div>
+        <div className="big">{rp(totalBudget - pakaiBudget)}</div>
         <div className="track"><i style={{ width: persen + "%" }} /></div>
         <div className="pair">
           <div className="box"><small>Pemasukan riil</small><b>{rp(pemasukan)}</b><em>{gaji ? `gaji masuk ${tgl(gaji.occurred_at)}` : "gaji belum tercatat"}</em></div>
-          <div className="box"><small>Budget bulanan</small><b>{rp(totalBudget)}</b><em>terpakai {rp(totalPakai)}</em></div>
+          <div className="box"><small>Budget bulanan</small><b>{rp(totalBudget)}</b><em>terpakai {rp(pakaiBudget)}{jml(luarBudget) > 0 ? ` · di luar budget ${rp(jml(luarBudget))}` : ""}</em></div>
         </div>
       </div>
 
@@ -200,7 +201,7 @@ export default async function Beranda() {
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <div className="line" style={{ paddingBottom: 6 }}>
           <h2>Per kategori</h2>
-          <span className="sub">{rp(totalPakai)} / {rp(totalBudget)}</span>
+          <span className="sub">{rp(pakaiBudget)} / {rp(totalBudget)}</span>
         </div>
         {(cats ?? []).map((c) => {
           const b = budget.get(c.id) ?? 0;
