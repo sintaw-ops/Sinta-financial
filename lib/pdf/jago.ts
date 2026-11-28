@@ -74,6 +74,9 @@ function parseJagoLama(rows: Row[]): PdfHasil {
 }
 
 // ---------- Format baru (2026): kolom Tanggal | Sumber/Tujuan | Rincian Transaksi | Catatan | Jumlah | Saldo ----------
+/** Kantong yang tidak ikut dihitung (bukan uang harian): saldo, transaksi, dan pindah dana ke/dari kantong ini dikeluarkan. */
+export const KANTONG_DIKECUALIKAN = (process.env.JAGO_KANTONG_DIKECUALIKAN ?? "Regist,KMTR 25").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+const dikecualikan = (n: string) => KANTONG_DIKECUALIKAN.includes(n.trim().toLowerCase());
 const ADA_HEADER = (rows: Row[]) => rows.some((r) => r.some((i) => i.s === "Rincian Transaksi") && r.some((i) => i.s === "Jumlah"));
 const AMT2 = /^[+-]\d[\d.]*(,\d+)?$/;
 const REK = /\d{6,}|•|^(GoPay|OVO|Dana|ShopeePay|LinkAja)$|^(Bank |Jago |Seabank|Mandiri|BCA|BNI|BRI|Permata|BTPN|CIMB|Allo|Blu |Krom|Neo)/i;
@@ -97,16 +100,34 @@ export function parseJago(rows: Row[]): PdfHasil {
     if (h.saldoAwal === null && r.length === 2 && r.every((i) => /^[\d.]+,\d{2}$/.test(i.s))) h.saldoAwal = numId(r[0].s);
   }
 
-  type Blok = { tgl: string; jam: string | null; src: string[]; det: string[]; note: string[]; amt: string | null };
+  // ringkasan per kantong: saldo awal/akhir kantong yang dikecualikan
+  const NUM = /^[\d.]+,\d{2}$/;
+  const kec = { nama: [] as string[], awal: 0, akhir: 0 };
+  const sudah = new Set<string>();
+  for (const r of rows) {
+    if (r.length >= 5 && r[0].x < 40 && r[1]?.s === "IDR" && dikecualikan(r[0].s) && !sudah.has(r[0].s)) {
+      const n = r.filter((i, k) => k >= 2 && NUM.test(i.s.replace(/^[+-]/, "")));
+      if (n.length >= 2) { sudah.add(r[0].s); kec.nama.push(r[0].s); kec.awal += numId(n[0].s); kec.akhir += numId(n[n.length - 1].s); }
+    }
+  }
+  if (kec.nama.length) {
+    if (h.saldoAwal !== null) h.saldoAwal = Math.round((h.saldoAwal - kec.awal) * 100) / 100;
+    if (h.saldoAkhir !== null) h.saldoAkhir = Math.round((h.saldoAkhir - kec.akhir) * 100) / 100;
+    h.dikecualikan = kec;
+  }
+
+  type Blok = { tgl: string; jam: string | null; src: string[]; det: string[]; note: string[]; amt: string | null; kantong: string };
   const blok: Blok[] = [];
   let cur: Blok | null = null;
+  let kantong = "";
   for (const r of rows) {
     const teks = r.map((i) => i.s).join(" ");
+    if (r[0] && r[0].x < 40 && r.some((i) => i.s === "Saldo Sebelumnya") && !/^Nama Kantong$/i.test(r[0].s)) kantong = r[0].s;
     if (FOOTER.test(teks) && !TGL.test(r[0]?.s ?? "")) continue;
     const a = r[0];
     if (a && a.x < 40 && TGL.test(a.s) && r.some((i) => AMT2.test(i.s))) {
       const m = a.s.match(TGL)!;
-      cur = { tgl: tglIso(m[1], m[2], m[3]), jam: null, src: [], det: [], note: [], amt: null };
+      cur = { tgl: tglIso(m[1], m[2], m[3]), jam: null, src: [], det: [], note: [], amt: null, kantong };
       blok.push(cur);
     } else if (a && a.x < 40 && !JAM.test(a.s)) { cur = null; continue; }
     else if (a && a.x >= 40 && a.x < D - 10 && !cur) continue;
@@ -127,7 +148,21 @@ export function parseJago(rows: Row[]): PdfHasil {
     const id = b.det.find((d) => d.startsWith("#ID"))?.slice(3).trim() ?? b.det.find((d) => d.startsWith("ID#"))?.slice(3).trim();
     const amount = numId(b.amt);
     const arah = b.amt.startsWith("+") ? "masuk" : "keluar";
-    if (/Uang Kantong/i.test(jenis) || b.src.some((s) => /Pindah uang antar Kantong/i.test(s))) {
+    // semua yang terjadi di dalam kantong yang dikecualikan tidak dihitung
+    if (dikecualikan(b.kantong)) { h.abaikan = (h.abaikan ?? 0) + 1; continue; }
+    const pindah = /Uang Kantong/i.test(jenis) || b.src.some((s) => /Pindah uang antar Kantong/i.test(s));
+    // pindah dana antara kantong yang dihitung dan kantong yang dikecualikan = uang keluar/masuk dari saldo yang dilacak
+    if (pindah && dikecualikan(b.src[0] ?? "")) {
+      const nm = b.src[0].trim();
+      h.tx.push({
+        direction: arah === "keluar" ? "transfer" : "masuk", amount, merchant: arah === "keluar" ? `Ke kantong ${nm}` : `Dari kantong ${nm}`,
+        note: "Pindah antar kantong (dikecualikan)", counterBank: null, incomeType: arah === "masuk" ? "transfer_antar_akun" : null,
+        occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
+        dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
+      });
+      continue;
+    }
+    if (pindah) {
       h.abaikan = (h.abaikan ?? 0) + 1; h.abaikanNet = (h.abaikanNet ?? 0) + (arah === "masuk" ? amount : -amount); continue;
     }
     // nama: baris pertama, plus lanjutan nama yang terpotong (bukan nomor rekening/bank)

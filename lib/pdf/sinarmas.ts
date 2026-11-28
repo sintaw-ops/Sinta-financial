@@ -15,7 +15,7 @@ export type PdfTx = {
 };
 export type PdfHasil = {
   bank: "Sinarmas" | "Jago" | "Jenius"; rekening: string | null; periode: { dari: string; sampai: string } | null;
-  saldoAwal: number | null; saldoAkhir: number | null; tx: PdfTx[]; gagal: string[]; pindahSendiri: number; abaikan?: number; abaikanNet?: number;
+  saldoAwal: number | null; saldoAkhir: number | null; tx: PdfTx[]; gagal: string[]; pindahSendiri: number; abaikan?: number; abaikanNet?: number; dikecualikan?: { nama: string[]; awal: number; akhir: number };
 };
 
 export const adalahSinarmas = (rows: Row[]) =>

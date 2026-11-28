@@ -75,7 +75,7 @@ async function baca(formData: FormData) {
     user_id: u.user.id, account_id: akun.id, period_id: per?.[0]?.id ?? null, file_name: file.name,
     rows_total: txImpor.length, rows_new: baru, rows_matched: sudahAda, rows_duplicate: duplikat,
     bank_ending_balance: h.saldoAkhir, status: "perlu_dicek",
-    note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal, abaikanNet: h.abaikanNet ?? 0, bank: h.bank }),
+    note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal, abaikanNet: h.abaikanNet ?? 0, bank: h.bank, dikecualikan: h.dikecualikan ?? null }),
   });
   revalidatePath("/", "layout");
   redirect(`/impor?ok=1&lewat=${dilewati}&total=${txImpor.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}&abaikan=${h.abaikan ?? 0}&bank=${h.bank}`);
