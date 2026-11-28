@@ -142,3 +142,9 @@ nav.tabs a.on { color: var(--teal); font-weight: 700; }
 nav.tabs a:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; border-radius: 12px; }
 nav.tabs .fab { width: 48px; height: 48px; border-radius: 24px; background: var(--grad); box-shadow: 0 8px 16px -6px rgba(10, 90, 78, 0.6); color: #fff; display: flex; align-items: center; justify-content: center; }
 nav.tabs .dot { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; border-radius: 9px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+
+.catatan { margin: 4px 0 2px; }
+.catatan summary { cursor: pointer; display: inline-block; font-size: 14px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--hair); list-style: none; color: var(--muted, #888); }
+.catatan summary::-webkit-details-marker { display: none; }
+.catatan[open] summary { color: inherit; }
+.catatan textarea { margin-top: 6px; }

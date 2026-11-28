@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
 import { syncGmail } from "@/lib/gmail-sync";
 import { muatTripOpsi, parseTripPos, parseBagi } from "@/lib/trip";
+import { KategoriKeluar } from "../kategori-keluar";
 import { TripSelect, BagiSelect, DariAnggota, bagiAwal } from "../trip-select";
 
 export const maxDuration = 60;
@@ -47,9 +48,10 @@ async function validasi(formData: FormData) {
       tripCols = { ...tripCols, trip_member_id: mid, trip_id: m?.trip_id ?? null };
     } else tripCols = { ...tripCols, trip_member_id: null };
   }
+  const catatan = formData.has("note") ? { note: String(formData.get("note") ?? "").trim() || null } : {};
   const { data, error } = await sb
     .from("transactions")
-    .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type, ...sumber, ...tripCols })
+    .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type, ...sumber, ...tripCols, ...catatan })
     .eq("id", id)
     .or("duplicate_state.is.null,duplicate_state.neq.kandidat") // kandidat duplikat harus dicek dulu (NULL harus ikut lolos)
     .select("id");
@@ -90,6 +92,27 @@ async function jadikanTransfer(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
+
+// Uang masuk yang sebenarnya kiriman dari rekening sendiri: jadi transfer, bukan pemasukan.
+async function jadikanTransferMasuk(formData: FormData) {
+  "use server";
+  const sb = await supabaseServer();
+  const id = String(formData.get("id"));
+  const dari = String(formData.get("dari_account_id"));
+  const { data: t } = await sb.from("transactions").select("amount,occurred_at,account_id").eq("id", id).single();
+  if (!t || !dari || dari === t.account_id) return;
+  await sb.from("transactions")
+    .update({ direction: "transfer", account_id: dari, counter_account_id: t.account_id, income_type: null, category_id: null, suggested_category_id: null })
+    .eq("id", id);
+  const ms = new Date(t.occurred_at).getTime();
+  const { data: sisi } = await sb.from("transactions").select("id")
+    .eq("direction", "keluar").eq("account_id", dari).eq("amount", t.amount).eq("status", "pending")
+    .is("duplicate_state", null)
+    .gte("occurred_at", new Date(ms - 2 * 86_400_000).toISOString())
+    .lte("occurred_at", new Date(ms + 2 * 86_400_000).toISOString()).limit(1);
+  if (sisi?.length) await sb.from("transactions").update({ duplicate_of: id, duplicate_state: "kandidat" }).eq("id", sisi[0].id);
+  revalidatePath("/", "layout");
+}
 
 const SUMBER: Record<string, string> = {
   email: "dari email", pdf: "dari PDF", manual: "input manual", resi: "dari resi",
@@ -188,22 +211,25 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   </div>
                 ) : keluar ? (
                   <div className="saran">
-                    <span className="muted">{saran ? "Saran:" : "Kategori:"}</span>
-                    <select name="category_id" required defaultValue={saran ?? ""} className="fselect" style={{ width: "auto", flex: 1 }}>
-                      <option value="" disabled>Pilih kategori…</option>
-                      {(cats ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} />
-                    <BagiSelect trips={tripOpsi} defaultValue={bagiAwal(tripOpsi, t)} />
-                    {(sumberDana ?? []).length > 0 && (
-                      <select name="fund_source_id" defaultValue={t.fund_source_id ?? ""} aria-label="Sumber dana" className="fselect" style={{ width: "auto" }}>
-                        <option value="">Dari gaji</option>
-                        {(sumberDana ?? []).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                      </select>
-                    )}
+                    <KategoriKeluar cats={cats ?? []} defaultValue={saran ?? ""} label={saran ? "Saran:" : "Kategori:"}>
+                      <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} />
+                      <BagiSelect trips={tripOpsi} defaultValue={bagiAwal(tripOpsi, t)} />
+                      {(sumberDana ?? []).length > 0 && (
+                        <select name="fund_source_id" defaultValue={t.fund_source_id ?? ""} aria-label="Sumber dana" className="fselect" style={{ width: "auto" }}>
+                          <option value="">Dari gaji</option>
+                          {(sumberDana ?? []).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                        </select>
+                      )}
+                    </KategoriKeluar>
                   </div>
                 ) : (
                   <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span><span className="muted">bukan pengeluaran · saldo {akun.get(t.account_id)} berkurang, {t.counter_account_id ? akun.get(t.counter_account_id) : "tujuan"} bertambah</span></div>
+                )}
+                {!transfer && (
+                  <details className="catatan">
+                    <summary aria-label="Catatan" title="Catatan">✎{t.note ? " •" : ""}</summary>
+                    <textarea name="note" rows={2} defaultValue={t.note ?? ""} placeholder="Catatan singkat untuk transaksi ini…" className="fselect" style={{ width: "100%", height: "auto", padding: 8 }} />
+                  </details>
                 )}
                 <div className="actions">
                   <button className="btn" formAction={validasi}>Validasi</button>
@@ -213,6 +239,16 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
               </form>
             )}
 
+            {!dup && masuk && (
+              <form action={jadikanTransferMasuk} className="actions" style={{ marginTop: 2 }}>
+                <input type="hidden" name="id" value={t.id} />
+                <select name="dari_account_id" required defaultValue="" aria-label="Akun asal" className="fselect">
+                  <option value="" disabled>Ini kiriman dari rekening…</option>
+                  {(accs ?? []).filter((a) => a.id !== t.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button className="btn pill" style={{ height: 40, whiteSpace: "nowrap" }}>Jadikan transfer</button>
+              </form>
+            )}
             {!dup && keluar && (
               <form action={jadikanTransfer} className="actions" style={{ marginTop: 2 }}>
                 <input type="hidden" name="id" value={t.id} />
