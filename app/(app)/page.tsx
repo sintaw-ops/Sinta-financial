@@ -231,7 +231,7 @@ export default async function Beranda() {
           { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: "" },
         ].map((r) => (
           <div key={r.l} className="crow">
-            <div className="line" style={{ fontSize: 12 }}><span>{r.l}{r.n && <span className="sub"> · {r.n}</span>}</span><b style={{ fontWeight: 600 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
+            <div className="line" style={{ fontSize: 12, alignItems: "baseline", gap: 8 }}><span style={{ minWidth: 0 }}>{r.l}{r.n && <span className="sub" style={{ display: "block", fontSize: 10 }}>{r.n}</span>}</span><b style={{ fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
             <div className="bar"><i style={{ width: pctMasuk(r.v) + "%", background: r.c }} /></div>
           </div>
         ))}
