@@ -138,6 +138,17 @@ Total: IDR 9,000.00`;
   assert.equal(p.saranJam, undefined); // CC: tidak ditebak dari jam
 });
 
+ok("Jenius: pembayaran tagihan kartu kredit", () => {
+  const txt = "Hi Sinta, Payment in the amount of IDR2,000,000 for your Jenius Credit Card bill has been received. You can check your transaction history on your app.";
+  const when = Date.parse("2026-11-25T10:00:00+07:00");
+  const p = parseEmail(txt, { internalDate: when, messageId: "m1" })!;
+  assert.equal(p.bank, "jenius_cc");
+  assert.equal(p.direction, "masuk");
+  assert.equal(p.amount, 2000000);
+  assert.equal(p.incomeType, "transfer_antar_akun");
+  assert.equal(p.dedupeKey, "jccpay:m1");
+});
+
 ok("Jago kartu debit (tanpa merchant, waktu dari email)", () => {
   const txt = "Halo Sinta Wulandari, Kamu telah melakukan transaksi sebesar Rp8.000 menggunakan kartu debit Jago. Kamu bisa melihat riwayat transaksi di Rincian Kantong";
   const when = Date.parse("2026-11-26T08:12:00+07:00");

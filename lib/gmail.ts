@@ -12,7 +12,8 @@ export const GMAIL_QUERY =
   '(from:noreply@jago.com "melalui Mitra Jago") ' +
   "from:noreply.care@banksinarmas.com " +
   "from:transaction@banksinarmas.com " +
-  'subject:"Credit Card Transaction Notification"}';
+  'subject:"Credit Card Transaction Notification" ' +
+  'subject:"Paid Your Jenius Credit Card"}';
 
 export function googleEnv() {
   const id = process.env.GOOGLE_CLIENT_ID;

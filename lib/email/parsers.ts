@@ -12,6 +12,7 @@ export type Parsed = {
   note: string | null;
   dedupeKey: string;
   counterBank?: BankKey | "jenius" | null; // untuk transfer antar akun sendiri
+  incomeType?: string; // jenis sudah pasti dari isi email (mis. pembayaran tagihan = transfer antar akun)
   saranJam?: boolean; // saran kategori dari aturan jam (GoPay/Grab, kartu debit tanpa merchant)
 };
 
@@ -195,7 +196,26 @@ function jagoDebit(t: string, ctx?: Ctx): Parsed | null {
   };
 }
 
+/** Jenius "You Just Paid Your Jenius Credit Card Bills". Bukan pengeluaran baru:
+ *  belanjanya sudah tercatat saat transaksi, ini hanya pelunasan dari akun lain. */
+function jeniusBill(t: string, ctx?: Ctx): Parsed | null {
+  const m = t.match(/Payment in the amount of\s+IDR\s?([\d.,]+)\s+for your Jenius Credit Card bill has been received/i);
+  if (!m || !ctx?.internalDate || !ctx.messageId) return null;
+  const amount = idrEN(m[1]);
+  if (!(amount > 0)) return null;
+  return {
+    bank: "jenius_cc",
+    direction: "masuk",
+    amount,
+    occurredAt: new Date(ctx.internalDate).toISOString(),
+    merchant: "Pembayaran tagihan kartu kredit",
+    note: "pelunasan dari akun lain",
+    dedupeKey: "jccpay:" + ctx.messageId,
+    incomeType: "transfer_antar_akun",
+  };
+}
+
 export function parseEmail(rawText: string, ctx?: Ctx): Parsed | null {
   const t = collapse(rawText);
-  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusCc(t);
+  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusBill(t, ctx) ?? jeniusCc(t);
 }

@@ -51,6 +51,28 @@ async function bukanDuplikat(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
+// Pembayaran tagihan kartu kredit / pindah uang ke akun sendiri: bukan pengeluaran.
+async function jadikanTransfer(formData: FormData) {
+  "use server";
+  const sb = await supabaseServer();
+  const id = String(formData.get("id"));
+  const counter = String(formData.get("counter_account_id"));
+  const { data: t } = await sb.from("transactions").select("amount,occurred_at,account_id").eq("id", id).single();
+  if (!t || !counter || counter === t.account_id) return;
+  await sb.from("transactions")
+    .update({ direction: "transfer", counter_account_id: counter, category_id: null, suggested_category_id: null })
+    .eq("id", id);
+  // sisi masuk di akun tujuan (mis. email pelunasan kartu) jadi kandidat duplikat, tidak digabung otomatis
+  const ms = new Date(t.occurred_at).getTime();
+  const { data: sisi } = await sb.from("transactions").select("id")
+    .eq("direction", "masuk").eq("account_id", counter).eq("amount", t.amount).eq("status", "pending")
+    .is("duplicate_state", null)
+    .gte("occurred_at", new Date(ms - 2 * 86_400_000).toISOString())
+    .lte("occurred_at", new Date(ms + 2 * 86_400_000).toISOString()).limit(1);
+  if (sisi?.length) await sb.from("transactions").update({ duplicate_of: id, duplicate_state: "kandidat" }).eq("id", sisi[0].id);
+  revalidatePath("/", "layout");
+}
+
 async function gabung(formData: FormData) {
   "use server";
   const sb = await supabaseServer();
@@ -137,6 +159,16 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   <button className="btn" formAction={validasi}>Validasi</button>
                   <button className="btn red" formAction={tolak}>Tolak</button>
                 </div>
+              </form>
+            )}
+            {!dup && t.direction === "keluar" && (
+              <form action={jadikanTransfer} style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                <input type="hidden" name="id" value={t.id} />
+                <select name="counter_account_id" required defaultValue="" aria-label="Akun tujuan">
+                  <option value="" disabled>Ini transfer ke akun…</option>
+                  {(accs ?? []).filter((a) => a.id !== t.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button className="btn ghost">Jadikan transfer</button>
               </form>
             )}
           </div>

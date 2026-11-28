@@ -93,6 +93,7 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
         source: "email",
         source_ref: id,
         dedupe_key: p.dedupeKey,
+        income_type: p.incomeType ?? null,
         suggested_category_id: p.saranJam ? saranKategori(rules ?? [], account_id, p) : null,
       })
       .select("id")
@@ -125,6 +126,15 @@ async function tandaiKandidat(
     .neq("source", "email").neq("status", "rejected")
     .gte("occurred_at", lo).lte("occurred_at", hi).limit(1);
   if (lintasSumber?.length) return await tandai(sb, id, lintasSumber[0].id);
+
+  // 1b) Pelunasan kartu kredit: sisi bank (keluar/transfer) di akun lain dengan jumlah sama
+  if (p.incomeType === "transfer_antar_akun") {
+    const { data: sisiBank } = await sb
+      .from("transactions").select("id")
+      .in("direction", ["keluar", "transfer"]).neq("account_id", accountId).eq("amount", p.amount)
+      .eq("status", "pending").gte("occurred_at", lo).lte("occurred_at", hi).limit(1);
+    if (sisiBank?.length) return await tandai(sb, id, sisiBank[0].id);
+  }
 
   // 2) Sisi kedua transfer antar akun sendiri: uang masuk di akun tujuan
   if (p.direction === "masuk") {
