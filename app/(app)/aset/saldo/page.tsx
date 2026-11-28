@@ -17,13 +17,13 @@ async function simpan(formData: FormData) {
   "use server";
   const sb = await supabaseServer();
   const mode = String(formData.get("mode"));
-  const { accs, saldo } = await saldoAkun(sb);
+  const { accs } = await saldoAkun(sb);
   for (const a of accs) {
     const v = angka(formData.get("s_" + a.id));
     if (v === null) continue;
-    const efek = (saldo.get(a.id) ?? 0) - Number(a.opening_balance); // pengaruh transaksi tervalidasi
-    const awal = mode === "sekarang" ? v - efek : v;
-    const { error } = await sb.from("accounts").update({ opening_balance: awal }).eq("id", a.id);
+    // "sekarang": angka ini dikunci sebagai saldo pada waktu ini; transaksi lama yang divalidasi belakangan tidak mengubahnya
+    const upd = mode === "sekarang" ? { opening_balance: v, anchor_at: new Date().toISOString() } : { opening_balance: v, anchor_at: null };
+    const { error } = await sb.from("accounts").update(upd).eq("id", a.id);
     if (error) redirect("/aset/saldo?e=" + encodeURIComponent(`${a.name}: ${error.message}`));
   }
   revalidatePath("/", "layout");
@@ -43,7 +43,7 @@ export default async function Saldo({ searchParams }: { searchParams: Promise<{ 
             <label className="chip"><input type="radio" name="mode" value="sekarang" defaultChecked /><span>Saldo bank hari ini</span></label>
             <label className="chip"><input type="radio" name="mode" value="awal" /><span>Saldo awal (sebelum transaksi di aplikasi)</span></label>
           </div>
-          <div className="sub" style={{ fontSize: 10 }}>Pilihan pertama paling mudah: aplikasi menghitung sendiri saldo awalnya dari transaksi tervalidasi. Pilih kedua kalau mau memulai dari saldo awal 25 Sep sebelum impor PDF.</div>
+          <div className="sub" style={{ fontSize: 10 }}>Pilihan pertama mengunci saldo pada saat ini: transaksi bertanggal sebelumnya (mis. hasil impor yang baru divalidasi) tidak mengubah saldo, hanya transaksi baru. Pilihan kedua dipakai kalau mau menghitung dari saldo awal 25 Sep dan semua transaksi sesudahnya.</div>
         </div>
         <div className="card" style={{ padding: "12px 16px 8px" }}>
           {accs.map((a) => (

@@ -7,7 +7,7 @@ export default async function Rekon() {
   const sb = await supabaseServer();
   const [{ data: imps }, { data: accs }] = await Promise.all([
     sb.from("statement_imports").select("*").order("created_at", { ascending: false }),
-    sb.from("accounts").select("id,name,opening_balance"),
+    sb.from("accounts").select("id,name,opening_balance,anchor_at"),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a]));
 

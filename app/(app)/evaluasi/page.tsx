@@ -18,7 +18,7 @@ async function tutup(formData: FormData) {
     .gte("occurred_at", per.start_on + "T00:00:00+07:00").lte("occurred_at", per.end_on + "T23:59:59+07:00");
   if (count) return balik(`Masih ada ${count} transaksi Pending di periode ini. Validasi atau tolak dulu di Inbox.`);
   const [{ data: imps }, { data: accs }] = await Promise.all([
-    sb.from("statement_imports").select("*").eq("period_id", id), sb.from("accounts").select("id,opening_balance"),
+    sb.from("statement_imports").select("*").eq("period_id", id), sb.from("accounts").select("id,opening_balance,anchor_at"),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a]));
   let beda = 0;
@@ -45,7 +45,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
   ]);
   const [{ data: imps }, { data: accs }, { count: pendingN }] = await Promise.all([
     sb.from("statement_imports").select("*").eq("period_id", p.id),
-    sb.from("accounts").select("id,name,opening_balance"),
+    sb.from("accounts").select("id,name,opening_balance,anchor_at"),
     sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending")
       .gte("occurred_at", p.start_on + "T00:00:00+07:00").lte("occurred_at", p.end_on + "T23:59:59+07:00"),
   ]);
