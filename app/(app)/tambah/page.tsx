@@ -118,7 +118,7 @@ export default async function Tambah({ searchParams }: { searchParams: Promise<{
           <label className="fgroup"><span className="flabel">{jenisHal === "masuk" ? "Masuk ke akun" : "Dari akun"}</span>{pilihAkun("account_id")}</label>
         )}
 
-        <div className="fgrid">
+        <div className="fgrid stack">
           <label>Tanggal<input name="tanggal" type="date" defaultValue={hariIni} required /></label>
           <label>Catatan<input name="note" type="text" placeholder={jenisHal === "masuk" ? "Dari siapa" : jenisHal === "transfer" ? "Opsional" : "Mis. Makan siang"} /></label>
         </div>

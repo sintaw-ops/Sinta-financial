@@ -29,6 +29,10 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const tagih = (mid: string) => rows.filter((t) => (t.split_with ?? []).includes(mid)).reduce((a, t) => a + Number(t.amount) / (t.split_with ?? [1]).length, 0);
   const sudah = (mid: string) => (balik ?? []).filter((b) => b.trip_member_id === mid).reduce((a, b) => a + Number(b.amount), 0);
   const tanpaPos = real(null);
+  const teman = (anggota ?? []).filter((m) => !m.is_me);
+  const tagihTeman = teman.reduce((a, m) => a + tagih(m.id), 0);
+  const kembaliTeman = teman.reduce((a, m) => a + sudah(m.id), 0);
+  const grupPos = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + Number(t.amount), 0);
   const selisih = est - realTotal;
   const hari = trip.start_on && trip.end_on ? Math.round((new Date(trip.end_on).getTime() - new Date(trip.start_on).getTime()) / 86_400_000) + 1 : 0;
   const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on && trip.end_on !== trip.start_on ? " – " + tgl(trip.end_on) : ""}${hari > 1 ? ` · ${hari} hari` : ""}` : "Tanggal belum diisi";
@@ -39,10 +43,14 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
       {e && <p className="err">{e}</p>}
 
       <div className="hero">
-        <div className="top"><span>Realisasi / Estimasi</span></div>
+        <div className="top"><span>Pengeluaran saya</span></div>
         <div className="big">{rp(realTotal)}</div>
         <div className="sub" style={{ color: "inherit", opacity: 0.85 }}>
-          {dibayar !== realTotal ? `Dibayar ${rp(dibayar)} · ` : ""}Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
+          Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
+        </div>
+        <div className="pair">
+          <div className="box"><small>Total grup (yang kubayar)</small><b>{rp(dibayar)}</b></div>
+          <div className="box"><small>Ditagih ke teman</small><b>{rp(tagihTeman)}</b><em>{kembaliTeman > 0 ? `kembali ${rp(kembaliTeman)} · sisa ${rp(Math.max(0, tagihTeman - kembaliTeman))}` : "belum ada yang kembali"}</em></div>
         </div>
       </div>
 
@@ -61,6 +69,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                   <span style={{ fontSize: 12, fontWeight: 600 }}>{i.label}</span>
                   <b style={{ fontSize: 12, color: lebih ? "var(--red, #c0392b)" : undefined }}>{rp(r)} <span className="sub" style={{ fontWeight: 400 }}>/ {rp(i.est_amount)}</span></b>
                 </div>
+                {grupPos(i.id) !== r && <div className="sub" style={{ fontSize: 10, marginTop: 2 }}>Total grup {rp(grupPos(i.id))}</div>}
                 <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, marginTop: 5 }}>
                   <div style={{ width: `${pct}%`, height: 5, borderRadius: 3, background: lebih ? "var(--red, #c0392b)" : "var(--green, #2e8b57)" }} />
                 </div>
