@@ -5,7 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { wibTgl } from "@/lib/periode";
 
-type Line = { id: string; kind: string; category_id: string | null; label: string; amount: number; ends_on: string | null; is_periodic: boolean; sort: number };
+type Line = { id: string; kind: string; category_id: string | null; label: string; amount: number; ends_on: string | null; is_periodic: boolean; sort: number; trip_id: string | null };
 
 const tambahHari = (d: string, n: number) => new Date(new Date(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -15,7 +15,7 @@ async function terapkan(sb: Awaited<ReturnType<typeof supabaseServer>>, dari: st
   if (!u.user) throw new Error("Sesi habis, masuk lagi.");
   const rows = lines.map((l) => ({
     user_id: u.user!.id, kind: l.kind, category_id: l.category_id, label: l.label, amount: l.amount,
-    ends_on: l.ends_on, is_periodic: l.is_periodic, sort: l.sort,
+    ends_on: l.ends_on, is_periodic: l.is_periodic, sort: l.sort, trip_id: l.trip_id ?? null,
   }));
   let lamaIds: string[] = [];
   if (v) {
@@ -59,7 +59,15 @@ async function simpan(formData: FormData) {
       l.label = n;
     } else if (n) l.label = n;
   }
-  const baru = asal.map(({ id, ...l }) => ({ ...l, amount: Number(String(formData.get("l_" + id)).replace(/\D/g, "")) || 0 }));
+  const baru = await Promise.all(asal.map(async ({ id, ...l }) => {
+    const tid = formData.has("t_" + id) ? ((formData.get("t_" + id) as string) || null) : l.trip_id;
+    let amount = Number(String(formData.get("l_" + id)).replace(/\D/g, "")) || 0;
+    if (tid) {
+      const { data: it } = await sb.from("trip_items").select("est_amount").eq("trip_id", tid);
+      amount = (it ?? []).reduce((a, x) => a + Number(x.est_amount), 0);
+    }
+    return { ...l, amount, trip_id: tid };
+  }));
   const namaBaru = ((formData.get("kat_nama") as string) || "").trim();
   if (namaBaru) {
     const { data: ada } = await sb.from("categories").select("id").ilike("name", namaBaru).maybeSingle();
@@ -71,7 +79,7 @@ async function simpan(formData: FormData) {
       kid = r.data.id;
     }
     if (baru.some((l) => l.category_id === kid)) redirect("/rencana/ubah?e=" + encodeURIComponent("Kategori itu sudah ada di budget."));
-    baru.push({ kind: "pengeluaran", category_id: kid!, label: namaBaru, amount: Number(String(formData.get("kat_jumlah")).replace(/\D/g, "")) || 0, ends_on: null, is_periodic: false, sort: Math.max(0, ...asal.map((l) => l.sort)) + 1 });
+    baru.push({ kind: "pengeluaran", category_id: kid!, label: namaBaru, amount: Number(String(formData.get("kat_jumlah")).replace(/\D/g, "")) || 0, ends_on: null, is_periodic: false, sort: Math.max(0, ...asal.map((l) => l.sort)) + 1, trip_id: null });
   }
   const lamaTanpaId = asal.map(({ id, ...l }) => { void id; return l; });
   const alasan = ((formData.get("alasan") as string) || "").trim() || null;
@@ -96,10 +104,13 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
   const { data: p } = await sb.from("periods").select("*").lte("start_on", today).gte("end_on", today).maybeSingle();
   if (!p) return <div className="card">Belum ada periode aktif.</div>;
   const { data: ver } = await sb.from("budget_versions").select("id").lte("effective_from", p.start_on).order("effective_from", { ascending: false }).limit(1).maybeSingle();
-  const [{ data: lines }, { data: cats }] = await Promise.all([
+  const [{ data: lines }, { data: cats }, { data: trips }, { data: tItems }] = await Promise.all([
     ver ? sb.from("budget_lines").select("*").eq("version_id", ver.id).order("sort") : Promise.resolve({ data: [] as never[] }),
     sb.from("categories").select("id,name"),
+    sb.from("trips").select("id,name").order("start_on", { ascending: false, nullsFirst: false }),
+    sb.from("trip_items").select("trip_id,est_amount"),
   ]);
+  const estTrip = (id: string) => (tItems ?? []).filter((i) => i.trip_id === id).reduce((a, i) => a + Number(i.est_amount), 0);
   const nama = new Map((cats ?? []).map((c) => [c.id, c.name]));
   const L = (lines ?? []) as Line[];
   const grup: [string, string][] = [["pemasukan", "Pemasukan"], ["disisihkan", "Disisihkan di awal periode"], ["pengeluaran", "Budget pengeluaran"]];
@@ -122,13 +133,24 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
           <div key={k} className="card" style={{ padding: "12px 16px 8px" }}>
             <h2>{judul}</h2>
             {L.filter((l) => l.kind === k).map((l) => (
-              <label key={l.id} className="trow" style={{ gap: 10 }}>
+              <div key={l.id}>
+              <label className="trow" style={{ gap: 10 }}>
                 <span style={{ fontSize: 12, flex: 1 }}>
                   <input name={"n_" + l.id} type="text" defaultValue={(l.category_id && nama.get(l.category_id)) || l.label} aria-label="Nama" style={{ width: "100%", fontSize: 12 }} />
                   {(l.is_periodic || l.ends_on) && <span className="sub" style={{ fontSize: 10 }}>{l.is_periodic && "dana berkala"}{l.is_periodic && l.ends_on && " · "}{l.ends_on && `berakhir ${tgl(l.ends_on)}`}</span>}
                 </span>
                 <input name={"l_" + l.id} type="text" inputMode="numeric" defaultValue={Math.round(l.amount)} style={{ width: 130, textAlign: "right" }} />
               </label>
+              {l.kind === "pengeluaran" && l.category_id && /^liburan$/i.test(nama.get(l.category_id) ?? "") && (
+                <div className="saran" style={{ paddingBottom: 6 }}>
+                  <span className="muted">Budget dari trip:</span>
+                  <select name={"t_" + l.id} defaultValue={l.trip_id ?? ""} className="fselect" style={{ width: "auto", flex: 1 }}>
+                    <option value="">Isi manual (angka di atas)</option>
+                    {(trips ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} · {rp(estTrip(t.id))}</option>)}
+                  </select>
+                </div>
+              )}
+              </div>
             ))}
           </div>
         ))}

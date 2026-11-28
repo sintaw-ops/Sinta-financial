@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { terapkanTrip } from "./budget";
 
 export type Periode = { id: string; start_on: string; end_on: string; status: string; closed_at?: string | null; note?: string | null };
 
@@ -19,9 +20,10 @@ export async function ringkas(sb: SupabaseClient, p: Periode) {
     sb.from("transactions").select("amount,income_type,occurred_at")
       .eq("status", "validated").eq("direction", "masuk").gte("occurred_at", awal).lte("occurred_at", akhir),
   ]);
-  const { data: lines } = ver
-    ? await sb.from("budget_lines").select("category_id,amount").eq("version_id", ver.id).eq("kind", "pengeluaran")
-    : { data: [] as { category_id: string; amount: number }[] };
+  const { data: linesRaw } = ver
+    ? await sb.from("budget_lines").select("category_id,amount,trip_id").eq("version_id", ver.id).eq("kind", "pengeluaran")
+    : { data: [] as { category_id: string; amount: number; trip_id: string | null }[] };
+  const lines = await terapkanTrip(sb, linesRaw ?? []);
 
   const semua = (keluar ?? []) as unknown as Tx[];
   const dariGaji = semua.filter((t) => !t.fund_sources || t.fund_sources.kind === "gaji");

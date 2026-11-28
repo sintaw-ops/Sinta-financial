@@ -80,7 +80,7 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
         </form>
       </div>
 
-      <div className="seg"><Link href="/evaluasi" className="on">Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link></div>
+      <div className="seg"><Link href="/evaluasi" className="on">Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
 
       {!r.adaData && <div className="note-warn">Belum ada transaksi tervalidasi di periode ini, jadi angka masih nol.</div>}
 
@@ -152,7 +152,6 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
         <div className="sub" style={{ fontSize: 10 }}>Pengeluaran bonus tidak mengurangi budget dan tidak masuk cashflow gaji, tetapi tetap tercatat di kategorinya.</div>
       </div>
 
-      <Link href="/liburan" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Pengeluaran liburan</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Lihat total ›</span></Link>
       <Link href="/kualitas" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Kebersihan data</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Cek kualitas data ›</span></Link>
 
       <div className="card">

@@ -60,7 +60,7 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
           {daftar.map((x) => <option key={x.id} value={x.id}>{tgl(x.start_on)} – {tgl(x.end_on)}</option>)}
         </select><button className="btn pill" style={{ height: 40, marginLeft: 6 }}>Lihat</button></form>
       </div>
-      <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset" className="on">Aset</Link></div>
+      <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset" className="on">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
       {aset.length === 0 && <div className="note-warn">Belum ada aset tercatat. Tambahkan di tab Rencana.</div>}
 
       <div className="card" style={{ display: "flex", flexDirection: "row", alignItems: "stretch", padding: "14px 0", gap: 0 }}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { nilai, saldoAkun, type Aset } from "@/lib/aset";
+import { terapkanTrip } from "@/lib/budget";
 
 type Tx = {
   id: string; amount: number; category_id: string | null; account_id: string; merchant: string | null;
@@ -55,9 +56,10 @@ export default async function Beranda() {
   const [{ data: asetRaw }, kasInfo] = await Promise.all([sb.from("assets").select("*"), saldoAkun(sb)]);
   const totalAset = ((asetRaw ?? []) as Aset[]).reduce((a, x) => a + nilai(x), 0) + kasInfo.accs.reduce((a, x) => a + (kasInfo.saldo.get(x.id) ?? 0), 0);
 
-  const { data: lines } = version
-    ? await sb.from("budget_lines").select("category_id,amount").eq("version_id", version.id).eq("kind", "pengeluaran")
-    : { data: [] as { category_id: string; amount: number }[] };
+  const { data: linesRaw } = version
+    ? await sb.from("budget_lines").select("category_id,amount,trip_id").eq("version_id", version.id).eq("kind", "pengeluaran")
+    : { data: [] as { category_id: string; amount: number; trip_id: string | null }[] };
+  const lines = await terapkanTrip(sb, linesRaw ?? []);
 
   // Pengeluaran dari bonus/pencairan tidak mengurangi budget bulanan
   const semua = (txs ?? []) as unknown as Tx[];
@@ -167,14 +169,14 @@ export default async function Beranda() {
           const pct = b ? Math.min(100, (u / b) * 100) : 0;
           const lunas = b > 0 && u >= b;
           return (
-            <div key={c.id} className="crow">
+            <Link key={c.id} href={`/kategori/${c.id}`} className="crow" style={{ display: "block", color: "inherit", textDecoration: "none" }}>
               <div className="line" style={{ fontSize: 12 }}>
                 <b style={{ fontWeight: 600 }}>{c.name}</b>
                 {lunas && u === b ? <span className="lunas">Lunas</span>
                   : <span className="sub" style={u > b ? { color: "var(--red)", fontWeight: 600 } : undefined}>{u.toLocaleString("id-ID")} / {b.toLocaleString("id-ID")}</span>}
               </div>
               <div className={`bar ${u > b ? "over" : lunas ? "full" : ""}`}><i style={{ width: pct + "%" }} /></div>
-            </div>
+            </Link>
           );
         })}
       </div>

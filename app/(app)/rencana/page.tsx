@@ -2,6 +2,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { ringkas, wibTgl, type Periode } from "@/lib/periode";
+import { terapkanTrip } from "@/lib/budget";
 
 export default async function Rencana() {
   const sb = await supabaseServer();
@@ -18,7 +19,7 @@ export default async function Rencana() {
     ringkas(sb, per),
   ]);
   const nama = new Map((cats ?? []).map((c) => [c.id, c.name]));
-  const L = (lines ?? []) as { id: string; kind: string; category_id: string | null; label: string; amount: number; ends_on: string | null; is_periodic: boolean }[];
+  const L = await terapkanTrip(sb, (lines ?? []) as { id: string; kind: string; category_id: string | null; label: string; amount: number; ends_on: string | null; is_periodic: boolean; trip_id: string | null }[]);
   const rencanaMasuk = L.filter((l) => l.kind === "pemasukan").reduce((a, l) => a + Number(l.amount), 0);
   const sisih = L.filter((l) => l.kind === "disisihkan");
   const keluar = L.filter((l) => l.kind === "pengeluaran");
@@ -55,6 +56,7 @@ export default async function Rencana() {
               <div style={{ fontSize: 12, fontWeight: 600 }}>{(l.category_id && nama.get(l.category_id)) || l.label}</div>
               {l.is_periodic && <div className="sub" style={{ fontSize: 10 }}>dana berkala</div>}
               {l.ends_on && <div className="sub" style={{ fontSize: 10 }}>berakhir {tgl(l.ends_on)}</div>}
+              {l.trip_id && <div className="sub" style={{ fontSize: 10 }}>dari estimasi trip · <Link href={`/liburan/${l.trip_id}`} style={{ color: "var(--teal)" }}>lihat</Link></div>}
             </div>
             <b style={{ fontSize: 12 }}>{Number(l.amount).toLocaleString("id-ID")}</b>
           </div>
@@ -65,6 +67,7 @@ export default async function Rencana() {
         <Link href="/rencana/ubah" className="btn" style={{ flex: 1 }}>Ubah budget</Link>
         <Link href="/rencana/riwayat" className="btn outline">Riwayat</Link>
       </div>
+      <Link href="/liburan" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Rencana liburan</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Buka ›</span></Link>
     </>
   );
 }

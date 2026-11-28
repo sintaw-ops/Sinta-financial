@@ -22,7 +22,7 @@ export default async function EvalBonus() {
   return (
     <>
       <div className="head"><div><h1>Evaluasi</h1><div className="sub">{tgl(p.start_on)} – {tgl(p.end_on)}</div></div></div>
-      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/evaluasi/aset">Aset</Link></div>
+      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan">Liburan</Link></div>
       <div className="hero"><div className="top"><span>Bonus masuk periode ini</span></div><div className="big">{rp(total)}</div>
         <div className="track"><i style={{ width: total ? Math.min(100, (dipakai / total) * 100) + "%" : "0%" }} /></div></div>
       <div className="card" style={{ padding: "12px 16px 6px" }}>
@@ -36,7 +36,7 @@ export default async function EvalBonus() {
       </div>
       <div className="card warn"><div className="line"><h2>Belum dialokasikan</h2><h2>{rp(belum)}</h2></div>
         <div className="sub">Alokasikan dengan mencatat pembelian aset, transfer ke kantong tabungan, atau menandai pengeluaran sebagai Bayar dari bonus (pilih Sumber dana: Bonus).</div></div>
-      <Link href="/liburan" className="sub" style={{ display: "block", textAlign: "center", color: "var(--teal)", fontWeight: 700 }}>Lihat total pengeluaran liburan ›</Link>
+      <Link href="/evaluasi/liburan" className="sub" style={{ display: "block", textAlign: "center", color: "var(--teal)", fontWeight: 700 }}>Lihat total pengeluaran liburan ›</Link>
       <div className="foot">Pengeluaran bonus tidak mengurangi budget dan tidak masuk cashflow gaji, tetapi tetap tercatat di kategorinya.</div>
     </>
   );
