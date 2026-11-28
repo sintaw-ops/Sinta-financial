@@ -5,27 +5,29 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
 import { syncGmail } from "@/lib/gmail-sync";
 import { muatTripOpsi, parseTripPos, parseBagi } from "@/lib/trip";
+import { RefreshEmail, type HasilSync } from "../refresh-email";
 import { KategoriKeluar } from "../kategori-keluar";
 import { TripSelect, BagiSelect, DariAnggota, bagiAwal } from "../trip-select";
 
 export const maxDuration = 60;
 
-async function segarkan() {
+async function segarkan(_prev: HasilSync, _fd: FormData): Promise<HasilSync> {
   "use server";
   const sb = await supabaseServer();
-  let pesan: string;
   try {
     const r = await syncGmail(sb);
-    pesan =
-      r.dilewati ??
-      `${r.baru} baru, ${r.sudahAda} sudah ada` +
+    revalidatePath("/", "layout");
+    if (r.dilewati) return { ok: false, pesan: r.dilewati };
+    return {
+      ok: true,
+      pesan:
+        `${r.baru} baru, ${r.sudahAda} sudah ada` +
         (r.kandidatDuplikat ? `, ${r.kandidatDuplikat} kemungkinan duplikat` : "") +
-        (r.tidakDikenali.length ? `. ${r.tidakDikenali.length} email belum dikenali: ${[...new Set(r.tidakDikenali)].slice(0, 3).join("; ")}` : "");
+        (r.tidakDikenali.length ? `. ${r.tidakDikenali.length} email belum dikenali: ${[...new Set(r.tidakDikenali)].slice(0, 3).join("; ")}` : ""),
+    };
   } catch (e) {
-    pesan = "Gagal: " + (e instanceof Error ? e.message : "tidak diketahui");
+    return { ok: false, pesan: e instanceof Error ? e.message : "tidak diketahui" };
   }
-  revalidatePath("/", "layout");
-  redirect("/inbox?sync=" + encodeURIComponent(pesan));
 }
 
 async function validasi(formData: FormData) {
@@ -155,7 +157,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
           <div className="sub">{semua?.length ?? 0} Pending{terakhir && <> · diperbarui {terakhir}</>}</div>
         </div>
         {conn ? (
-          <form action={segarkan}><button className="btn pill" style={{ height: 44 }}>Refresh email</button></form>
+          <RefreshEmail aksi={segarkan} />
         ) : (
           <a className="btn pill" style={{ height: 44 }} href="/api/gmail/connect">Hubungkan Gmail</a>
         )}
