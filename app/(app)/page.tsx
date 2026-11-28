@@ -269,13 +269,13 @@ export default async function Beranda() {
             const a = asetMap.get(t.asset_id as string);
             const beli = t.asset_action === "beli";
             return (
-              <div key={t.id} className="trow">
+              <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600 }}>{beli ? "Beli" : "Cairkan"} {a?.name ?? "aset"}</div>
                   <div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)}{t.asset_quantity ? ` · ${Number(t.asset_quantity)} ${a?.unit ?? ""}` : ""}</div>
                 </div>
                 <b style={{ fontSize: 12 }}>{beli ? "" : "+"}{rp(t.amount)}</b>
-              </div>
+              </Link>
             );
           })}
           <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Tidak dihitung sebagai pengeluaran.</div>
@@ -286,13 +286,13 @@ export default async function Beranda() {
         <div className="line" style={{ paddingBottom: 6 }}><h2>Hari ini</h2><h2>{rp(totalHariIni)}</h2></div>
         {hariIni.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada transaksi tervalidasi hari ini.</p>}
         {hariIni.map((t) => (
-          <div key={t.id} className="trow">
+          <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
             <div>
               <div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Tanpa nama"}</div>
               <div className="sub" style={{ fontSize: 10 }}>{(t.category_id && kat.get(t.category_id)) || "Tanpa kategori"} · {akun.get(t.account_id)}</div>
             </div>
             <b style={{ fontSize: 12 }}>−{rp(t.amount)}</b>
-          </div>
+          </Link>
         ))}
       </div>
     </>

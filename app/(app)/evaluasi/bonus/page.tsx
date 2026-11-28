@@ -40,11 +40,11 @@ export default async function EvalBonus({ searchParams }: { searchParams: Promis
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <h2 style={{ paddingBottom: 6 }}>Pemasukan bonus</h2>
         {(masuk ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada bonus tervalidasi di periode ini. Pilih jenis "Bonus" saat memvalidasi pemasukan.</p>}
-        {(masuk ?? []).map((t) => <div key={t.id} className="trow"><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Bonus"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · masuk ke {akun.get(t.account_id)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></div>)}
+        {(masuk ?? []).map((t) => <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Bonus"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · masuk ke {akun.get(t.account_id)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></Link>)}
       </div>
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Dipakai, di luar budget</h2><h2>{rp(dipakai)}</h2></div>
-        {(pakai ?? []).map((t) => <div key={t.id} className="trow"><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{(t.categories as unknown as { name: string } | null)?.name ?? "Tanpa kategori"} · {akun.get(t.account_id)} · {tgl(t.occurred_at)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></div>)}
+        {(pakai ?? []).map((t) => <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{(t.categories as unknown as { name: string } | null)?.name ?? "Tanpa kategori"} · {akun.get(t.account_id)} · {tgl(t.occurred_at)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></Link>)}
       </div>
       <div className="card">
         <h2>Total semua periode</h2>

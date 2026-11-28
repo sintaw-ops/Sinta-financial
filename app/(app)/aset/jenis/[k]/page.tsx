@@ -36,9 +36,9 @@ export default async function JenisAset({ params }: { params: Promise<{ k: strin
         sb.from("asset_disposals").select("id,asset_id,quantity,sale_price,fees,disposed_on").in("asset_id", ids),
       ])
     : [{ data: [] }, { data: [] }];
-  type Baris = { id: string; at: string; aksi: string; nama: string; jumlah: string; nominal: number; masuk: boolean };
+  type Baris = { id: string; href?: string; at: string; aksi: string; nama: string; jumlah: string; nominal: number; masuk: boolean };
   const riwayat: Baris[] = [
-    ...(beli ?? []).map((t) => ({ id: t.id, at: t.occurred_at, aksi: "Beli", nama: nama.get(t.asset_id)?.name ?? "", jumlah: `${qty(Number(t.asset_quantity ?? 0))} ${nama.get(t.asset_id)?.unit ?? ""}`, nominal: Number(t.amount), masuk: false })),
+    ...(beli ?? []).map((t) => ({ id: t.id, href: `/transaksi/${t.id}`, at: t.occurred_at, aksi: "Beli", nama: nama.get(t.asset_id)?.name ?? "", jumlah: `${qty(Number(t.asset_quantity ?? 0))} ${nama.get(t.asset_id)?.unit ?? ""}`, nominal: Number(t.amount), masuk: false })),
     ...(cair ?? []).map((d) => ({ id: d.id, at: d.disposed_on + "T12:00:00+07:00", aksi: "Cairkan", nama: nama.get(d.asset_id)?.name ?? "", jumlah: `${qty(Number(d.quantity))} ${nama.get(d.asset_id)?.unit ?? ""}`, nominal: Number(d.quantity) * Number(d.sale_price) - Number(d.fees), masuk: true })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const totalNilai = aset.reduce((s, a) => s + nilai(a), 0);
@@ -56,10 +56,17 @@ export default async function JenisAset({ params }: { params: Promise<{ k: strin
         <h2 style={{ paddingBottom: 6 }}>Riwayat pembelian & pencairan</h2>
         {riwayat.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada transaksi tervalidasi. Di Inbox, pilih "Transfer / pembelian aset" lalu "Ini pembelian aset" untuk menghubungkan transaksi ke aset.</p>}
         {riwayat.map((r) => (
-          <div key={r.id} className="trow">
-            <div><div style={{ fontSize: 12, fontWeight: 600 }}>{r.aksi} {r.nama}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(r.at)} · {r.jumlah}</div></div>
-            <b style={{ fontSize: 12 }}>{r.masuk ? "+" : ""}{rp(r.nominal)}</b>
-          </div>
+          r.href ? (
+            <Link key={r.id} href={r.href} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
+              <div><div style={{ fontSize: 12, fontWeight: 600 }}>{r.aksi} {r.nama}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(r.at)} · {r.jumlah}</div></div>
+              <b style={{ fontSize: 12 }}>{r.masuk ? "+" : ""}{rp(r.nominal)}</b>
+            </Link>
+          ) : (
+            <div key={r.id} className="trow">
+              <div><div style={{ fontSize: 12, fontWeight: 600 }}>{r.aksi} {r.nama}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(r.at)} · {r.jumlah}</div></div>
+              <b style={{ fontSize: 12 }}>{r.masuk ? "+" : ""}{rp(r.nominal)}</b>
+            </div>
+          )
         ))}
       </div>
       <div className="foot">Jumlah aset sekarang diatur di halaman Aset; riwayat ini tidak mengubahnya.</div>

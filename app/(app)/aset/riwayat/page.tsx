@@ -40,10 +40,10 @@ export default async function Riwayat() {
             <div className="bar"><i style={{ width: Math.min(100, diterima ? (dipakai / diterima) * 100 : 0) + "%" }} /></div>
             <div className="line"><span className="tag">Dipakai {rp(dipakai)}</span><span className="tag warn">Belum dialokasikan {rp(belum)}</span></div>
             {pakai.map((t) => (
-              <div key={t.id} className="trow">
+              <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
                 <div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{(t.categories as unknown as { name: string } | null)?.name ?? "Tanpa kategori"} · {tgl(t.occurred_at)}</div></div>
                 <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
-              </div>
+              </Link>
             ))}
           </div>
         );
