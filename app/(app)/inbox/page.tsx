@@ -91,7 +91,17 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
     sb.from("gmail_connections").select("email,last_synced_at").maybeSingle(),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
-  const rows = (semua ?? []).filter((t) => !filter || akun.get(t.account_id) === filter);
+  const rows = (semua ?? []).filter((t) => !filter || akun.get(t.account_id) === filter || (t.counter_account_id && akun.get(t.counter_account_id) === filter));
+  // pasangan duplikat, supaya jelas mirip dengan transaksi yang mana
+  const dupIds = [...new Set(rows.filter((t) => t.duplicate_of).map((t) => t.duplicate_of as string))];
+  const { data: dupRows } = dupIds.length
+    ? await sb.from("transactions").select("id,merchant,direction,amount,account_id,counter_account_id,occurred_at,source,status").in("id", dupIds)
+    : { data: [] };
+  const dupMap = new Map((dupRows ?? []).map((d) => [d.id, d]));
+  const arah = (t: { direction: string; account_id: string; counter_account_id: string | null }) =>
+    t.direction === "transfer"
+      ? `${akun.get(t.account_id)} → ${t.counter_account_id ? akun.get(t.counter_account_id) : "akun tujuan belum dipilih"}`
+      : `${t.direction === "masuk" ? "Masuk ke" : "Keluar dari"} ${akun.get(t.account_id)}`;
   const terakhir = conn?.last_synced_at
     ? new Date(conn.last_synced_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(":", ".")
     : null;
@@ -125,14 +135,21 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
         const masuk = t.direction === "masuk";
         const keluar = t.direction === "keluar";
         const saran = t.category_id ?? t.suggested_category_id;
+        const transfer = t.direction === "transfer";
+        const pasangan = t.duplicate_of ? dupMap.get(t.duplicate_of) : undefined;
         return (
           <div className={`card ${dup ? "warn" : ""}`} key={t.id}>
             <div className="line">
-              <span className="title">{t.merchant ?? (masuk ? "Transfer masuk" : t.direction === "transfer" ? "Transfer antar akun" : "Transaksi")}</span>
+              <span className="title">{transfer ? arah(t) : t.merchant ?? (masuk ? "Transfer masuk" : "Transaksi")}</span>
               <span className={`title ${masuk ? "in" : ""}`}>{masuk ? "+" : ""}{rp(t.amount)}</span>
             </div>
-            <div className="sub">{tgl(t.occurred_at)} · {jam(t.occurred_at)} · {akun.get(t.account_id)} · {SUMBER[t.source] ?? t.source}</div>
-            {dup && <div className="note-warn"><b>Kemungkinan duplikat.</b> Nominal dan akun cocok dengan transaksi lain yang sudah ada. Cek dulu sebelum validasi.</div>}
+            <div className="sub">{tgl(t.occurred_at)} · {jam(t.occurred_at)} · {transfer ? (t.note ?? "Transfer antar akun") : akun.get(t.account_id)} · {SUMBER[t.source] ?? t.source}</div>
+            {dup && (
+              <div className="note-warn">
+                <b>Kemungkinan duplikat.</b> Nominal dan akun cocok dengan transaksi lain yang sudah ada.
+                {pasangan && <> Mirip dengan: {arah(pasangan)} · {tgl(pasangan.occurred_at)} · {SUMBER[pasangan.source] ?? pasangan.source}{pasangan.status === "validated" ? " (sudah divalidasi)" : ""}.</>} Cek dulu sebelum validasi.
+              </div>
+            )}
 
             {dup ? (
               <div className="actions">
@@ -159,7 +176,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                     </select>
                   </div>
                 ) : (
-                  <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span><span className="muted">bukan pengeluaran</span></div>
+                  <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span><span className="muted">bukan pengeluaran · saldo {akun.get(t.account_id)} berkurang, {t.counter_account_id ? akun.get(t.counter_account_id) : "tujuan"} bertambah</span></div>
                 )}
                 <div className="actions">
                   <button className="btn" formAction={validasi}>Validasi</button>
