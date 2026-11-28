@@ -1,0 +1,101 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { supabaseServer } from "@/lib/supabase/server";
+import { pdfRows } from "@/lib/pdf/extract";
+import { adalahSinarmas, parseSinarmas } from "@/lib/pdf/sinarmas";
+
+export const maxDuration = 60;
+
+async function baca(formData: FormData) {
+  "use server";
+  const gagal = (m: string) => redirect("/impor?e=" + encodeURIComponent(m));
+  const file = formData.get("pdf");
+  if (!(file instanceof File) || file.size === 0) return gagal("Pilih berkas PDF dulu.");
+  if (file.size > 3_500_000) return gagal("Berkas terlalu besar (maks 3,5 MB).");
+  const sandi = String(formData.get("sandi") ?? "").trim();
+
+  let rows;
+  try {
+    rows = (await pdfRows(new Uint8Array(await file.arrayBuffer()), sandi || undefined)).rows;
+  } catch (e) {
+    const m = e instanceof Error ? e.message : "";
+    return gagal(/password/i.test(m) ? "PDF ini terkunci atau sandinya salah." : "PDF tidak bisa dibaca.");
+  }
+  if (!adalahSinarmas(rows)) return gagal("Format belum dikenali. Saat ini baru mutasi Sinarmas yang didukung; Jago dan Jenius menyusul.");
+
+  const sb = await supabaseServer();
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) redirect("/login");
+  const [{ data: akun }, { data: accs }] = await Promise.all([
+    sb.from("accounts").select("id").eq("name", "Sinarmas").single(),
+    sb.from("accounts").select("id,name"),
+  ]);
+  if (!akun) return gagal("Akun Sinarmas tidak ditemukan.");
+  const h = parseSinarmas(rows);
+  if (!h.tx.length) return gagal("Tidak ada transaksi terbaca di PDF ini.");
+  const idByName = new Map((accs ?? []).map((a) => [a.name, a.id]));
+
+  let baru = 0, sudahAda = 0, duplikat = 0;
+  for (const t of h.tx) {
+    const counter = t.counterBank ? idByName.get(t.counterBank) ?? null : null;
+    const { data: ins, error } = await sb.from("transactions").insert({
+      user_id: u.user.id, account_id: akun.id, counter_account_id: counter, direction: t.direction, amount: t.amount,
+      occurred_at: new Date(t.occurredAt).toISOString(), merchant: t.merchant, note: t.note || null,
+      income_type: t.incomeType, status: "pending", source: "pdf", dedupe_key: t.dedupeKey, source_ref: file.name,
+    }).select("id,occurred_at").single();
+    if (error) { if (error.code === "23505") sudahAda++; continue; }
+    baru++;
+    // sudah ada versi email dengan akun, arah, dan jumlah sama (selisih 2 hari)? tandai kandidat duplikat, jangan gabung otomatis
+    const ms = new Date(ins.occurred_at).getTime();
+    const { data: email } = await sb.from("transactions").select("id")
+      .eq("account_id", akun.id).eq("direction", t.direction).eq("amount", t.amount).eq("source", "email").neq("status", "rejected")
+      .gte("occurred_at", new Date(ms - 2 * 86_400_000).toISOString()).lte("occurred_at", new Date(ms + 2 * 86_400_000).toISOString()).limit(1);
+    if (email?.length) { await sb.from("transactions").update({ duplicate_of: email[0].id, duplicate_state: "kandidat" }).eq("id", ins.id); duplikat++; }
+  }
+
+  const { data: per } = h.periode
+    ? await sb.from("periods").select("id").lte("start_on", h.periode.sampai).gte("end_on", h.periode.dari).limit(1)
+    : { data: null };
+  await sb.from("statement_imports").insert({
+    user_id: u.user.id, account_id: akun.id, period_id: per?.[0]?.id ?? null, file_name: file.name,
+    rows_total: h.tx.length, rows_new: baru, rows_matched: sudahAda, rows_duplicate: duplikat,
+    bank_ending_balance: h.saldoAkhir, status: "perlu_dicek",
+    note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal }),
+  });
+  revalidatePath("/", "layout");
+  redirect(`/impor?ok=1&total=${h.tx.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}`);
+}
+
+export default async function Impor({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const q = await searchParams;
+  return (
+    <>
+      <div className="head"><div><h1>Impor PDF</h1></div><Link href="/tambah" className="btn link">Kembali</Link></div>
+      <div className="sub">Untuk mengisi riwayat awal, impor mutasi PDF per bulan. Email dibaca mulai November.</div>
+
+      {q.ok && (
+        <div className="card warn">
+          <h2>Hasil pembacaan</h2>
+          <div className="line"><span className="sub">Transaksi terbaca</span><b>{q.total}</b></div>
+          <div className="line"><span className="sub">Masuk ke Inbox sebagai Pending</span><b>{q.baru}</b></div>
+          <div className="line"><span className="sub">Duplikat dilewati (ID sama)</span><b>{q.ada}</b></div>
+          <div className="line"><span className="sub">Kemungkinan duplikat email (perlu dicek)</span><b>{q.dup}</b></div>
+          <div className="line"><span className="sub">Pindah antar akun sendiri</span><b>{q.pindah}</b></div>
+          <div className="line"><span className="sub">Perlu dicek manual (baris tidak terbaca)</span><b>{q.gagal}</b></div>
+          <Link href="/inbox" className="btn">Buka Inbox</Link>
+        </div>
+      )}
+
+      <form action={baca} className="fgroup" style={{ gap: 12 }}>
+        <label className="fgroup"><span className="flabel">Berkas mutasi (PDF)</span><input name="pdf" type="file" accept="application/pdf" required style={{ height: "auto", padding: 10 }} /></label>
+        <label className="fgroup"><span className="flabel">Sandi, jika PDF terkunci (contoh format tanggal lahir DDMMYYYY)</span><input name="sandi" type="password" autoComplete="off" /></label>
+        <div className="sub" style={{ fontSize: 10 }}>Sandi hanya dipakai untuk membuka berkas dan tidak disimpan. Saat ini yang didukung: mutasi Sinarmas. Jago dan Jenius menyusul.</div>
+        {q.e && <p className="err">{q.e}</p>}
+        <button className="btn block">Baca dan masukkan ke Inbox</button>
+        <div className="foot">Semuanya tetap harus divalidasi sebelum masuk dashboard.</div>
+      </form>
+      <Link href="/rekonsiliasi" className="btn outline">Lihat rekonsiliasi statement</Link>
+    </>
+  );
+}

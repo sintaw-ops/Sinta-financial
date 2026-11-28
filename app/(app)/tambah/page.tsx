@@ -53,6 +53,10 @@ export default async function Tambah({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <h1>Tambah</h1>
+      <div className="chips">
+        <a href="/tambah" className="chip sm on">Ketik</a>
+        <a href="/impor" className="chip sm">Impor PDF</a>
+      </div>
       <div className="seg">
         <a href="/tambah" className={!masuk ? "on" : ""}>Pengeluaran</a>
         <a href="/tambah?jenis=masuk" className={masuk ? "on" : ""}>Pemasukan</a>
