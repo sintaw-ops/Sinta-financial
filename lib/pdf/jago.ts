@@ -65,7 +65,7 @@ function parseJagoLama(rows: Row[]): PdfHasil {
     }
     const merchant = /^Bunga$/i.test(nama) ? "Bunga Jago" : nama || jenis || "Transaksi";
     h.tx.push({
-      direction, amount, merchant, note: b.note.join(" ").trim(), counterBank: direction === "transfer" ? counter : null, incomeType,
+      direction, amount, merchant, note: b.note.join(" ").trim(), counterBank: sendiri ? counter : null, incomeType,
       occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
       dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
     });
@@ -147,7 +147,7 @@ export function parseJago(rows: Row[]): PdfHasil {
     h.tx.push({
       direction, amount, merchant: /^Bunga$/i.test(nama) ? "Bunga Jago" : nama.trim() || jenis || "Transaksi",
       note: [jenis !== "Transfer Masuk" && jenis !== "Transfer Keluar" ? jenis : "", ...b.note].filter(Boolean).join(" ").trim().slice(0, 160),
-      counterBank: direction === "transfer" ? counter : null, incomeType,
+      counterBank: sendiri ? counter : null, incomeType,
       occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
       dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
     });

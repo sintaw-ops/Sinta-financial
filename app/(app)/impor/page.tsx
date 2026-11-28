@@ -46,17 +46,24 @@ async function baca(formData: FormData) {
   let baru = 0, sudahAda = 0, duplikat = 0;
   for (const t of txImpor) {
     const counter = t.counterBank ? idByName.get(t.counterBank) ?? null : null;
+    // uang masuk dari rekening sendiri = transfer: akun asal berkurang, akun ini bertambah
+    const masukDariSendiri = t.direction === "masuk" && t.incomeType === "transfer_antar_akun" && !!counter && counter !== akun.id;
     const { data: ins, error } = await sb.from("transactions").insert({
-      user_id: u.user.id, account_id: akun.id, counter_account_id: counter, direction: t.direction, amount: t.amount,
+      user_id: u.user.id, account_id: masukDariSendiri ? counter : akun.id,
+      counter_account_id: masukDariSendiri ? akun.id : t.direction === "transfer" ? counter : null,
+      direction: masukDariSendiri ? "transfer" : t.direction, amount: t.amount,
       occurred_at: new Date(t.occurredAt).toISOString(), merchant: t.merchant, note: t.note || null,
-      income_type: t.incomeType, status: "pending", source: "pdf", dedupe_key: t.dedupeKey, source_ref: file.name,
+      income_type: masukDariSendiri ? null : t.incomeType, status: "pending", source: "pdf", dedupe_key: t.dedupeKey, source_ref: file.name,
     }).select("id,occurred_at").single();
     if (error) { if (error.code === "23505") sudahAda++; continue; }
     baru++;
     // sudah ada versi email dengan akun, arah, dan jumlah sama (selisih 2 hari)? tandai kandidat duplikat, jangan gabung otomatis
     const ms = new Date(ins.occurred_at).getTime();
     const { data: email } = await sb.from("transactions").select("id")
-      .eq("account_id", akun.id).eq("direction", t.direction).eq("amount", t.amount).eq("source", "email").neq("status", "rejected")
+      .neq("id", ins.id).eq("amount", t.amount).neq("status", "rejected").is("duplicate_of", null)
+      .or(masukDariSendiri
+        ? `and(account_id.eq.${counter},direction.eq.transfer,counter_account_id.eq.${akun.id}),and(account_id.eq.${akun.id},direction.eq.masuk)`
+        : `and(account_id.eq.${akun.id},direction.eq.${t.direction})`)
       .gte("occurred_at", new Date(ms - 2 * 86_400_000).toISOString()).lte("occurred_at", new Date(ms + 2 * 86_400_000).toISOString()).limit(1);
     if (email?.length) { await sb.from("transactions").update({ duplicate_of: email[0].id, duplicate_state: "kandidat" }).eq("id", ins.id); duplikat++; }
   }

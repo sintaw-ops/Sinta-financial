@@ -76,7 +76,7 @@ export function parseSinarmas(rows: Row[]): PdfHasil {
     }
     hasil.tx.push({
       direction, amount, occurredAt: `${b.tgl}T12:00:00+07:00`,
-      merchant: nama || ket || "Transaksi", note: ket, counterBank: direction === "transfer" ? counter : null, incomeType,
+      merchant: nama || ket || "Transaksi", note: ket, counterBank: milikSendiri ? counter : null, incomeType,
       dedupeKey: `snmpdf:${b.tgl}:${saldo.toFixed(2)}:${amount.toFixed(2)}`, saldoSetelah: saldo,
     });
   }

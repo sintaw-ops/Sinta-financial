@@ -72,7 +72,7 @@ export function parseJenius(rows: Row[]): PdfHasil {
     h.tx.push({
       direction, amount, merchant: /Feesible/i.test(jenis) ? "Biaya Jenius" : nama || jenis || "Transaksi",
       note: [jenis, ...b.sisa.filter((s) => !/^\d+$/.test(s))].join(" ").trim().slice(0, 160),
-      counterBank: direction === "transfer" ? counter : null, incomeType,
+      counterBank: sendiri ? counter : null, incomeType,
       occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
       dedupeKey: b.id ? `jenpdf:${b.id}` : `jenpdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
     });
