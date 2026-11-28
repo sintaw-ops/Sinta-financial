@@ -17,6 +17,12 @@ export default async function EvalBonus({ searchParams }: { searchParams: Promis
     sb.from("transactions").select("id,amount,merchant,occurred_at,account_id,categories(name),fund_sources!inner(kind)").eq("status", "validated").eq("direction", "keluar").eq("fund_sources.kind", "bonus").gte("occurred_at", awal).lte("occurred_at", akhir),
     sb.from("accounts").select("id,name"),
   ]);
+  const [{ data: semuaMasuk }, { data: semuaPakai }] = await Promise.all([
+    sb.from("transactions").select("amount").eq("status", "validated").eq("direction", "masuk").eq("income_type", "bonus"),
+    sb.from("transactions").select("amount,fund_sources!inner(kind)").eq("status", "validated").eq("direction", "keluar").eq("fund_sources.kind", "bonus"),
+  ]);
+  const totalSemua = (semuaMasuk ?? []).reduce((a, t) => a + Number(t.amount), 0);
+  const pakaiSemua = (semuaPakai ?? []).reduce((a, t) => a + Number(t.amount), 0);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
   const total = (masuk ?? []).reduce((a, t) => a + Number(t.amount), 0);
   const dipakai = (pakai ?? []).reduce((a, t) => a + Number(t.amount), 0);
@@ -39,6 +45,12 @@ export default async function EvalBonus({ searchParams }: { searchParams: Promis
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Dipakai, di luar budget</h2><h2>{rp(dipakai)}</h2></div>
         {(pakai ?? []).map((t) => <div key={t.id} className="trow"><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{(t.categories as unknown as { name: string } | null)?.name ?? "Tanpa kategori"} · {akun.get(t.account_id)} · {tgl(t.occurred_at)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></div>)}
+      </div>
+      <div className="card">
+        <h2>Total semua periode</h2>
+        <div className="line" style={{ fontSize: 12 }}><span className="sub">Bonus masuk</span><b>{rp(totalSemua)}</b></div>
+        <div className="line" style={{ fontSize: 12 }}><span className="sub">Dipakai (sumber dana Bonus)</span><b>{rp(pakaiSemua)}</b></div>
+        <div className="line" style={{ fontSize: 12 }}><span className="sub">Belum dialokasikan</span><b>{rp(Math.max(0, totalSemua - pakaiSemua))}</b></div>
       </div>
       <div className="card warn"><div className="line"><h2>Belum dialokasikan</h2><h2>{rp(belum)}</h2></div>
         <div className="sub">Alokasikan dengan mencatat pembelian aset, transfer ke kantong tabungan, atau menandai pengeluaran sebagai Bayar dari bonus (pilih Sumber dana: Bonus).</div></div>
