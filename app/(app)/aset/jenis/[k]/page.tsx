@@ -33,13 +33,13 @@ export default async function JenisAset({ params }: { params: Promise<{ k: strin
   const [{ data: beli }, { data: cair }] = ids.length
     ? await Promise.all([
         sb.from("transactions").select("id,amount,asset_id,asset_quantity,occurred_at,merchant").eq("status", "validated").eq("asset_action", "beli").in("asset_id", ids),
-        sb.from("asset_disposals").select("id,asset_id,quantity,sale_price,fees,disposed_on").in("asset_id", ids),
+        sb.from("asset_disposals").select("id,asset_id,quantity,sale_price,fees,disposed_on,transactions(id)").in("asset_id", ids),
       ])
     : [{ data: [] }, { data: [] }];
   type Baris = { id: string; href?: string; at: string; aksi: string; nama: string; jumlah: string; nominal: number; masuk: boolean };
   const riwayat: Baris[] = [
     ...(beli ?? []).map((t) => ({ id: t.id, href: `/transaksi/${t.id}`, at: t.occurred_at, aksi: "Beli", nama: nama.get(t.asset_id)?.name ?? "", jumlah: `${qty(Number(t.asset_quantity ?? 0))} ${nama.get(t.asset_id)?.unit ?? ""}`, nominal: Number(t.amount), masuk: false })),
-    ...(cair ?? []).map((d) => ({ id: d.id, at: d.disposed_on + "T12:00:00+07:00", aksi: "Cairkan", nama: nama.get(d.asset_id)?.name ?? "", jumlah: `${qty(Number(d.quantity))} ${nama.get(d.asset_id)?.unit ?? ""}`, nominal: Number(d.quantity) * Number(d.sale_price) - Number(d.fees), masuk: true })),
+    ...(cair ?? []).map((d) => ({ id: d.id, href: ((d as unknown as { transactions: { id: string }[] | { id: string } | null }).transactions && [(d as unknown as { transactions: { id: string }[] | { id: string } }).transactions].flat()[0]?.id) ? `/transaksi/${[(d as unknown as { transactions: { id: string }[] | { id: string } }).transactions].flat()[0].id}` : undefined, at: d.disposed_on + "T12:00:00+07:00", aksi: "Cairkan", nama: nama.get(d.asset_id)?.name ?? "", jumlah: `${qty(Number(d.quantity))} ${nama.get(d.asset_id)?.unit ?? ""}`, nominal: Number(d.quantity) * Number(d.sale_price) - Number(d.fees), masuk: true })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const totalNilai = aset.reduce((s, a) => s + nilai(a), 0);
 

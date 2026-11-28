@@ -111,3 +111,25 @@ export async function hapusLedger(fd: FormData) {
   await sb.from("trip_ledger").delete().eq("id", String(fd.get("id")));
   revalidatePath(`/liburan/${trip_id}`);
 }
+
+export async function ubahLedger(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  const id = String(fd.get("id"));
+  const item = String(fd.get("item") ?? "").trim();
+  const amount = angka(fd.get("amount"));
+  const payer = String(fd.get("payer") ?? "");
+  const tanggal = String(fd.get("tanggal") ?? "");
+  if (!item || !amount || !payer || !tanggal) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent("Isi item, nominal, pembayar, dan tanggal."));
+  const { data: ms } = await sb.from("trip_members").select("id,is_me").eq("trip_id", trip_id);
+  const me = (ms ?? []).find((m) => m.is_me);
+  const bagi = String(fd.get("bagi") ?? "rata");
+  const split_with = bagi === "saya" ? (me ? [me.id] : []) : bagi.startsWith("m:") ? [bagi.slice(2)] : (ms ?? []).map((m) => m.id);
+  const { error } = await sb.from("trip_ledger").update({
+    payer_member_id: payer, occurred_on: tanggal, item, amount, split_with,
+    trip_item_id: (fd.get("trip_item_id") as string) || null, note: (fd.get("note") as string) || null,
+  }).eq("id", id);
+  if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
+  revalidatePath(`/liburan/${trip_id}`);
+  redirect(`/liburan/${trip_id}`);
+}

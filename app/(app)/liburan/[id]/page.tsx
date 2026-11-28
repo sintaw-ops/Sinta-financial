@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { porsi } from "@/lib/trip";
-import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapusAnggota, tambahLedger, hapusLedger } from "../actions";
+import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapusAnggota, tambahLedger, hapusLedger, ubahLedger } from "../actions";
 
 type Tx = { id: string; amount: number; my_share: number | null; split_with: string[] | null; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
 
@@ -22,6 +22,13 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
     sb.from("trip_ledger").select("id,payer_member_id,occurred_on,item,trip_item_id,amount,split_with,note").eq("trip_id", id).order("occurred_on", { ascending: false }),
   ]);
   const L = ledger ?? [];
+  const bagiAwalL = (l: { split_with: string[] | null }) => {
+    const sw = l.split_with ?? [];
+    const meM = (anggota ?? []).find((m) => m.is_me);
+    if (sw.length === (anggota ?? []).length) return "rata";
+    if (sw.length === 1) return sw[0] === meM?.id ? "saya" : `m:${sw[0]}`;
+    return "rata";
+  };
   const saya = (anggota ?? []).find((m) => m.is_me);
   const porsiL = (l: { amount: number; split_with: string[] }) => (saya && l.split_with.includes(saya.id) && l.split_with.length ? Number(l.amount) / l.split_with.length : 0);
   const rows = (txs ?? []) as unknown as Tx[];
@@ -134,7 +141,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         {L.map((l) => {
           const pembayar = (anggota ?? []).find((m) => m.id === l.payer_member_id);
           return (
-            <div key={l.id} className="trow">
+            <div key={l.id} style={{ borderBottom: "1px solid rgba(27,26,23,.06)", paddingBottom: 6 }}>
+              <div className="trow" style={{ borderBottom: 0 }}>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>{l.item}</div>
                 <div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on)} · dibayar {pembayar?.is_me ? "tunai olehmu" : pembayar?.name}{porsiL(l) ? ` · porsiku ${rp(porsiL(l))}` : ""}</div>
@@ -144,6 +152,30 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                 <input type="hidden" name="id" value={l.id} /><input type="hidden" name="trip_id" value={id} />
                 <button className="btn link" aria-label={`Hapus ${l.item}`}>Hapus</button>
               </form>
+              </div>
+              <details className="opsi" style={{ width: "100%" }}>
+                <summary>Edit ▾</summary>
+                <form action={ubahLedger} style={{ display: "grid", gap: 8, paddingTop: 6 }}>
+                  <input type="hidden" name="trip_id" value={id} /><input type="hidden" name="id" value={l.id} />
+                  <input name="item" defaultValue={l.item} className="fselect" required style={{ width: "100%" }} />
+                  <input name="amount" inputMode="numeric" defaultValue={Math.round(Number(l.amount))} className="fselect" required style={{ width: "100%" }} />
+                  <select name="payer" required defaultValue={l.payer_member_id} className="fselect" style={{ width: "100%" }}>
+                    {(anggota ?? []).map((m) => <option key={m.id} value={m.id}>{m.is_me ? "Saya (tunai)" : m.name}</option>)}
+                  </select>
+                  <select name="bagi" defaultValue={bagiAwalL(l)} className="fselect" style={{ width: "100%" }}>
+                    <option value="rata">Dibagi sama rata semua anggota</option>
+                    <option value="saya">Hanya untuk saya</option>
+                    {(anggota ?? []).filter((m) => !m.is_me).map((m) => <option key={m.id} value={`m:${m.id}`}>Hanya untuk {m.name}</option>)}
+                  </select>
+                  <select name="trip_item_id" defaultValue={l.trip_item_id ?? ""} className="fselect" style={{ width: "100%" }}>
+                    <option value="">Pos: belum dipilih</option>
+                    {(items ?? []).map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                  </select>
+                  <input name="tanggal" type="date" defaultValue={l.occurred_on} required />
+                  <input name="note" defaultValue={l.note ?? ""} placeholder="Catatan" className="fselect" style={{ width: "100%" }} />
+                  <button className="btn outline block">Simpan perubahan</button>
+                </form>
+              </details>
             </div>
           );
         })}

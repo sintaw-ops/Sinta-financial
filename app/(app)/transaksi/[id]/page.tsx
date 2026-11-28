@@ -52,7 +52,8 @@ async function simpan(formData: FormData) {
   const { error } = await q;
   if (error) redirect(`/transaksi/${id}?e=` + encodeURIComponent(error.message));
   revalidatePath("/", "layout");
-  redirect("/inbox");
+  const { data: after } = await sb.from("transactions").select("status").eq("id", id).maybeSingle();
+  redirect(after?.status === "validated" ? "/" : "/inbox");
 }
 
 async function tolak(formData: FormData) {
@@ -80,7 +81,7 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
 
   return (
     <>
-      <div className="head"><h1>Edit transaksi</h1><Link href="/inbox" className="btn link">Batal</Link></div>
+      <div className="head"><h1>Edit transaksi</h1><Link href={t.status === "validated" ? "/" : "/inbox"} className="btn link">Batal</Link></div>
       <form action={simpan} className="fgroup" style={{ gap: 12 }}>
         <input type="hidden" name="id" value={t.id} />
         <div className="chips">
