@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
+import { nilai, saldoAkun, type Aset } from "@/lib/aset";
 
 type Tx = {
   id: string; amount: number; category_id: string | null; account_id: string; merchant: string | null;
@@ -9,6 +10,13 @@ type Tx = {
 
 const wib = (d: Date | string) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+const aset = (n: number) => (
+  <Link href="/aset" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)", borderRadius: 16, boxShadow: "var(--shadow)", fontWeight: 400 }}>
+    <span className="muted">Total aset <b style={{ color: "var(--ink)", fontWeight: 800 }}>{rp(n)}</b></span>
+    <span style={{ fontWeight: 700, color: "var(--teal)" }}>Lihat ›</span>
+  </Link>
+);
 
 export default async function Beranda() {
   const sb = await supabaseServer();
@@ -44,6 +52,9 @@ export default async function Beranda() {
     sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
 
+  const [{ data: asetRaw }, kasInfo] = await Promise.all([sb.from("assets").select("*"), saldoAkun(sb)]);
+  const totalAset = ((asetRaw ?? []) as Aset[]).reduce((a, x) => a + nilai(x), 0) + kasInfo.accs.reduce((a, x) => a + (kasInfo.saldo.get(x.id) ?? 0), 0);
+
   const { data: lines } = version
     ? await sb.from("budget_lines").select("category_id,amount").eq("version_id", version.id).eq("kind", "pengeluaran")
     : { data: [] as { category_id: string; amount: number }[] };
@@ -73,6 +84,25 @@ export default async function Beranda() {
   const hariIni = semua.filter((t) => wib(t.occurred_at) === today);
   const totalHariIni = hariIni.reduce((a, t) => a + Number(t.amount), 0);
 
+
+  // grafik harian: di luar kategori tetap (keluarga, arisan, kuota)
+  const TETAP = new Set(["Keluarga", "Arisan", "Kuota"]);
+  const bukanTetap = (id: string | null) => !id || !TETAP.has(kat.get(id) ?? "");
+  const budgetHarian = [...budget.entries()].filter(([id]) => bukanTetap(id)).reduce((a, [, v]) => a + v, 0) / total;
+  const perHari = Array.from({ length: ke }, (_, i) => {
+    const tglI = new Date(new Date(period.start_on).getTime() + i * msHari).toISOString().slice(0, 10);
+    return dariGaji.filter((t) => bukanTetap(t.category_id) && wib(t.occurred_at) === tglI).reduce((a, t) => a + Number(t.amount), 0);
+  });
+  const yMax = Math.max(budgetHarian * 1.4, ...perHari, 1);
+  const px = (i: number) => 12 + (total > 1 ? (294 / (total - 1)) * i : 0);
+  const py = (v: number) => 90 - (v / yMax) * 70;
+  const mb = (cats ?? []).find((c) => c.name.startsWith("Makan"));
+  const mbBudget = mb ? budget.get(mb.id) ?? 0 : 0;
+  const mbHariIni = mb ? hariIni.filter((t) => t.category_id === mb.id).reduce((a, t) => a + Number(t.amount), 0) : 0;
+  const mbSebelum = mb ? (terpakai.get(mb.id) ?? 0) - mbHariIni : 0;
+  const sisaHari = Math.max(1, total - ke + 1);
+  const mbMaks = Math.max(0, Math.round((mbBudget - mbSebelum) / sisaHari));
+
   return (
     <>
       <div className="head">
@@ -98,6 +128,33 @@ export default async function Beranda() {
           <div className="box"><small>Budget bulanan</small><b>{rp(totalBudget)}</b><em>terpakai {rp(totalPakai)}</em></div>
         </div>
       </div>
+
+
+      {aset(totalAset)}
+
+      {(totalBudget > 0) && (
+        <div className="card">
+          <div className="line"><h2>Pengeluaran harian</h2><span className="sub" style={{ fontSize: 10 }}>di luar keluarga, arisan, kuota</span></div>
+          <svg viewBox="0 0 318 112" width="100%" role="img" aria-label={`Grafik pengeluaran harian, batas harian ${rp(budgetHarian)}`} style={{ display: "block" }}>
+            <line x1="12" y1="90" x2="306" y2="90" stroke="#CFC9BA" strokeWidth="1" />
+            <line x1="12" y1={py(budgetHarian)} x2="306" y2={py(budgetHarian)} stroke="#B3261E" strokeWidth="1.2" strokeDasharray="4 4" />
+            <text x="306" y={py(budgetHarian) - 5} textAnchor="end" fontSize="9.5" fontWeight="600" fill="#B3261E">Batas harian {rp(budgetHarian)}</text>
+            <polyline points={perHari.map((v, i) => `${px(i)},${py(v)}`).join(" ")} fill="none" stroke="#0B6B5D" strokeWidth="2" strokeLinejoin="round" />
+            {perHari.map((v, i) => <circle key={i} cx={px(i)} cy={py(v)} r={i === ke - 1 ? 5 : 3} fill="#0B6B5D" stroke={i === ke - 1 ? "#fff" : "none"} strokeWidth="2" />)}
+            <text x="12" y="106" fontSize="9.5" fill="#67635A">{tgl(period.start_on)}</text>
+            <text x="306" y="106" textAnchor="end" fontSize="9.5" fill="#67635A">{tgl(period.end_on)}</text>
+          </svg>
+        </div>
+      )}
+
+      {mb && mbBudget > 0 && (
+        <div className="card warn" style={{ background: "var(--amber-bg)", color: "var(--amber)" }}>
+          <div className="line"><h2 style={{ color: "var(--amber)" }}>{mb.name}</h2><span className="tag" style={{ background: "#fff", color: "var(--amber)" }}>Pengingat harian</span></div>
+          <div className="line"><span>Maks hari ini <b>{rp(mbMaks)}</b></span><span>Terpakai {rp(mbHariIni)}</span></div>
+          <div className="bar" style={{ background: "#fff", height: 8 }}><i style={{ width: Math.min(100, mbMaks ? (mbHariIni / mbMaks) * 100 : 100) + "%", background: "#8A5A00" }} /></div>
+          <div className="sub" style={{ color: "var(--amber)" }}>{mbHariIni > mbMaks ? `Lewat ${rp(mbHariIni - mbMaks)} dari batas hari ini.` : `Sisa ${rp(mbMaks - mbHariIni)} hari ini.`} Dihitung dari sisa budget {rp(mbBudget - mbSebelum)} ÷ {sisaHari} hari.</div>
+        </div>
+      )}
 
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <div className="line" style={{ paddingBottom: 6 }}>
