@@ -29,12 +29,14 @@ async function validasi(formData: FormData) {
   const id = String(formData.get("id"));
   const category_id = (formData.get("category_id") as string) || null;
   const income_type = (formData.get("income_type") as string) || null;
-  const { error } = await sb
+  const { data, error } = await sb
     .from("transactions")
     .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type })
     .eq("id", id)
-    .neq("duplicate_state", "kandidat"); // kandidat duplikat harus dicek dulu
-  if (error) throw new Error(error.message);
+    .or("duplicate_state.is.null,duplicate_state.neq.kandidat") // kandidat duplikat harus dicek dulu (NULL harus ikut lolos)
+    .select("id");
+  if (error) redirect("/inbox?e=" + encodeURIComponent("Gagal validasi: " + error.message));
+  if (!data?.length) redirect("/inbox?e=" + encodeURIComponent("Transaksi tidak berubah. Mungkin masih kandidat duplikat atau sudah diproses."));
   revalidatePath("/", "layout");
 }
 

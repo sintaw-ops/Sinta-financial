@@ -25,8 +25,10 @@ export default function Feedback({ stamp }: { stamp: number }) {
   useEffect(() => {
     const onSubmit = (ev: Event) => {
       const f = ev.target as HTMLFormElement;
-      if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post" || ev.defaultPrevented) return;
+      if (!(f instanceof HTMLFormElement) || ev.defaultPrevented) return;
       const s = (ev as SubmitEvent).submitter as HTMLElement | null;
+      // form server action: method POST, atau tombolnya membawa formaction (action ada di tombol)
+      if (f.method.toLowerCase() !== "post" && !s?.hasAttribute("formaction")) return;
       const t = (s?.textContent ?? "").trim();
       label.current = t && t.length <= 28 && !/^(simpan|ya)$/i.test(t) ? `${t} berhasil` : "Berhasil disimpan";
       mulai.current = Date.now();
@@ -44,8 +46,9 @@ export default function Feedback({ stamp }: { stamp: number }) {
   useEffect(() => {
     if (!mulai.current || Date.now() - mulai.current < 150) return;
     mulai.current = 0;
-    const e = sp.get("e");
-    selesai(e ? { tipe: "err", teks: e } : { tipe: "ok", teks: label.current });
+    const sync = sp.get("sync");
+    const e = sp.get("e") ?? (sync?.startsWith("Gagal") ? sync : null);
+    selesai(e ? { tipe: "err", teks: e } : { tipe: "ok", teks: sync ?? label.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stamp, kunci]);
 

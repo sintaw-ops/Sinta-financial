@@ -33,7 +33,7 @@ async function simpan(formData: FormData) {
   };
   if (aksi === "validasi") { upd.status = "validated"; upd.validated_at = new Date().toISOString(); }
   let q = sb.from("transactions").update(upd).eq("id", id);
-  if (aksi === "validasi") q = q.neq("duplicate_state", "kandidat");
+  if (aksi === "validasi") q = q.or("duplicate_state.is.null,duplicate_state.neq.kandidat");
   const { error } = await q;
   if (error) redirect(`/transaksi/${id}?e=` + encodeURIComponent(error.message));
   revalidatePath("/", "layout");
