@@ -11,16 +11,30 @@ const tambahHari = (d: string, n: number) => new Date(new Date(d).getTime() + n 
 
 async function terapkan(sb: Awaited<ReturnType<typeof supabaseServer>>, dari: string, lines: Omit<Line, "id">[], alasan: string | null) {
   let { data: v } = await sb.from("budget_versions").select("id").eq("effective_from", dari).maybeSingle();
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) throw new Error("Sesi habis, masuk lagi.");
+  const rows = lines.map((l) => ({
+    user_id: u.user!.id, kind: l.kind, category_id: l.category_id, label: l.label, amount: l.amount,
+    ends_on: l.ends_on, is_periodic: l.is_periodic, sort: l.sort,
+  }));
+  let lamaIds: string[] = [];
   if (v) {
-    await sb.from("budget_lines").delete().eq("version_id", v.id);
+    const { data: lama } = await sb.from("budget_lines").select("id").eq("version_id", v.id);
+    lamaIds = (lama ?? []).map((x) => x.id);
     if (alasan) await sb.from("budget_versions").update({ reason: alasan }).eq("id", v.id);
   } else {
     const r = await sb.from("budget_versions").insert({ effective_from: dari, reason: alasan }).select("id").single();
+    if (r.error) throw new Error(r.error.message);
     v = r.data;
   }
   if (!v) throw new Error("Gagal membuat versi budget");
-  const { error } = await sb.from("budget_lines").insert(lines.map((l) => ({ ...l, version_id: v!.id })));
+  // baris baru masuk dulu; baris lama baru dihapus kalau semuanya berhasil, jadi budget tidak pernah kosong
+  const { error } = await sb.from("budget_lines").insert(rows.map((r) => ({ ...r, version_id: v!.id })));
   if (error) throw new Error(error.message);
+  if (lamaIds.length) {
+    const del = await sb.from("budget_lines").delete().in("id", lamaIds);
+    if (del.error) throw new Error(del.error.message);
+  }
 }
 
 async function simpan(formData: FormData) {
