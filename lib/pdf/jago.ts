@@ -11,11 +11,11 @@ const FOOTER = /Laporan Keuangan Bulanan|PT Bank Jago|merupakan peserta|www\.jag
 export const adalahJago = (rows: Row[]) =>
   rows.slice(0, 60).some((r) => r.some((i) => /Laporan Keuangan Bulanan/i.test(i.s))) && rows.slice(0, 80).some((r) => r.some((i) => /Jago/i.test(i.s)));
 
-export function parseJago(rows: Row[]): PdfHasil {
+function parseJagoLama(rows: Row[]): PdfHasil {
   const h: PdfHasil = { bank: "Jago", rekening: null, periode: null, saldoAwal: null, saldoAkhir: null, tx: [], gagal: [], pindahSendiri: 0, abaikan: 0 };
   for (const r of rows.slice(0, 40)) {
     const t = r.map((i) => i.s).join(" ");
-    const per = t.match(/Bulanan\s+([A-Za-z]+)\s+(\d{4})/);
+    const per = t.match(/Bulanan\s*-?\s*([A-Za-z]+)\s+(\d{4})/);
     if (per && BULAN_PANJANG[per[1].toLowerCase()]) {
       const m = Number(BULAN_PANJANG[per[1].toLowerCase()]), y = Number(per[2]);
       h.periode = { dari: `${y}-${String(m).padStart(2, "0")}-01`, sampai: `${y}-${String(m).padStart(2, "0")}-${hariTerakhir(y, m)}` };
@@ -66,6 +66,88 @@ export function parseJago(rows: Row[]): PdfHasil {
     const merchant = /^Bunga$/i.test(nama) ? "Bunga Jago" : nama || jenis || "Transaksi";
     h.tx.push({
       direction, amount, merchant, note: b.note.join(" ").trim(), counterBank: direction === "transfer" ? counter : null, incomeType,
+      occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
+      dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
+    });
+  }
+  return h;
+}
+
+// ---------- Format baru (2026): kolom Tanggal | Sumber/Tujuan | Rincian Transaksi | Catatan | Jumlah | Saldo ----------
+const ADA_HEADER = (rows: Row[]) => rows.some((r) => r.some((i) => i.s === "Rincian Transaksi") && r.some((i) => i.s === "Jumlah"));
+const AMT2 = /^[+-]\d[\d.]*(,\d+)?$/;
+const REK = /\d{6,}|•|^(GoPay|OVO|Dana|ShopeePay|LinkAja)$|^(Bank |Jago |Seabank|Mandiri|BCA|BNI|BRI|Permata|BTPN|CIMB|Allo|Blu |Krom|Neo)/i;
+
+export function parseJago(rows: Row[]): PdfHasil {
+  if (!ADA_HEADER(rows)) return parseJagoLama(rows);
+  const head = rows.find((r) => r.some((i) => i.s === "Rincian Transaksi") && r.some((i) => i.s === "Jumlah"))!;
+  const D = head.find((i) => i.s === "Rincian Transaksi")!.x;
+  const N = head.find((i) => i.s === "Catatan")?.x ?? D + 100;
+
+  const h: PdfHasil = { bank: "Jago", rekening: null, periode: null, saldoAwal: null, saldoAkhir: null, tx: [], gagal: [], pindahSendiri: 0, abaikan: 0, abaikanNet: 0 };
+  for (const r of rows.slice(0, 80)) {
+    const t = r.map((i) => i.s).join(" ");
+    const per = t.match(/Bulanan\s*-?\s*([A-Za-z]+)\s+(\d{4})/);
+    if (per && BULAN_PANJANG[per[1].toLowerCase()] && !h.periode) {
+      const m = Number(BULAN_PANJANG[per[1].toLowerCase()]), y = Number(per[2]);
+      h.periode = { dari: `${y}-${String(m).padStart(2, "0")}-01`, sampai: `${y}-${String(m).padStart(2, "0")}-${hariTerakhir(y, m)}` };
+    }
+    if (/Saldo akhir pada/i.test(t) && h.saldoAkhir === null) { const n = [...r].reverse().find((i) => /^[\d.]+,\d{2}$/.test(i.s)); if (n) h.saldoAkhir = numId(n.s); }
+    // baris total semua kantong: "saldo awal | saldo akhir" tanpa label di kolom kiri
+    if (h.saldoAwal === null && r.length === 2 && r.every((i) => /^[\d.]+,\d{2}$/.test(i.s))) h.saldoAwal = numId(r[0].s);
+  }
+
+  type Blok = { tgl: string; jam: string | null; src: string[]; det: string[]; note: string[]; amt: string | null };
+  const blok: Blok[] = [];
+  let cur: Blok | null = null;
+  for (const r of rows) {
+    const teks = r.map((i) => i.s).join(" ");
+    if (FOOTER.test(teks) && !TGL.test(r[0]?.s ?? "")) continue;
+    const a = r[0];
+    if (a && a.x < 40 && TGL.test(a.s) && r.some((i) => AMT2.test(i.s))) {
+      const m = a.s.match(TGL)!;
+      cur = { tgl: tglIso(m[1], m[2], m[3]), jam: null, src: [], det: [], note: [], amt: null };
+      blok.push(cur);
+    } else if (a && a.x < 40 && !JAM.test(a.s)) { cur = null; continue; }
+    else if (a && a.x >= 40 && a.x < D - 10 && !cur) continue;
+    if (!cur) continue;
+    for (const it of r) {
+      if (it.x < 40) { const j = it.s.match(JAM); if (j) cur.jam = `${j[1]}:${j[2]}`; }
+      else if (AMT2.test(it.s) && it.x > N + 40) cur.amt = it.s;
+      else if (/^[\d.]+,\d{2}$/.test(it.s) && it.x > N + 150) continue; // saldo
+      else if (it.x < D - 5) cur.src.push(it.s);
+      else if (it.x < N - 5) cur.det.push(it.s);
+      else if (it.x < N + 100) cur.note.push(it.s);
+    }
+  }
+
+  for (const b of blok) {
+    if (!b.amt) { h.gagal.push(`${b.tgl} ${b.src.join(" ")}`.trim()); continue; }
+    const jenis = b.det.find((d) => !d.startsWith("#ID") && !d.startsWith("ID#")) ?? "";
+    const id = b.det.find((d) => d.startsWith("#ID"))?.slice(3).trim() ?? b.det.find((d) => d.startsWith("ID#"))?.slice(3).trim();
+    const amount = numId(b.amt);
+    const arah = b.amt.startsWith("+") ? "masuk" : "keluar";
+    if (/Uang Kantong/i.test(jenis) || b.src.some((s) => /Pindah uang antar Kantong/i.test(s))) {
+      h.abaikan = (h.abaikan ?? 0) + 1; h.abaikanNet = (h.abaikanNet ?? 0) + (arah === "masuk" ? amount : -amount); continue;
+    }
+    // nama: baris pertama, plus lanjutan nama yang terpotong (bukan nomor rekening/bank)
+    let nama = b.src[0] ?? "";
+    let k = 1;
+    while (k < b.src.length && k <= 2 && !REK.test(b.src[k]) && (nama.endsWith(",") || k === 1 && !/^(Transfer|Bunga)/i.test(jenis) && !REK.test(b.src[k]) && /QRIS|POS|Pembayaran/i.test(jenis))) { nama += " " + b.src[k]; k++; }
+    const sisa = b.src.slice(k).join(" ");
+    const sendiri = nama.trim().toUpperCase() === OWN_NAME;
+    const counter = sendiri ? counterDari(sisa) : null;
+    let direction: PdfTx["direction"] = arah;
+    let incomeType: string | null = null;
+    if (sendiri) {
+      h.pindahSendiri++;
+      if (arah === "keluar" && counter) direction = "transfer";
+      else if (arah === "masuk") incomeType = "transfer_antar_akun";
+    }
+    h.tx.push({
+      direction, amount, merchant: /^Bunga$/i.test(nama) ? "Bunga Jago" : nama.trim() || jenis || "Transaksi",
+      note: [jenis !== "Transfer Masuk" && jenis !== "Transfer Keluar" ? jenis : "", ...b.note].filter(Boolean).join(" ").trim().slice(0, 160),
+      counterBank: direction === "transfer" ? counter : null, incomeType,
       occurredAt: `${b.tgl}T${b.jam ?? "12:00"}:00+07:00`, saldoSetelah: 0,
       dedupeKey: id ? `jagopdf:${id}` : `jagopdf:${b.tgl}:${b.jam}:${arah}:${amount}`,
     });

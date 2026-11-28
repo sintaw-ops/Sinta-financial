@@ -36,8 +36,15 @@ async function baca(formData: FormData) {
   if (!h.tx.length) return gagal("Tidak ada transaksi terbaca di PDF ini.");
   const idByName = new Map((accs ?? []).map((a) => [a.name, a.id]));
 
+  // transaksi sebelum periode pertama aplikasi tidak diimpor (saldo awal diisi manual)
+  const { data: p0 } = await sb.from("periods").select("start_on").order("start_on", { ascending: true }).limit(1);
+  const mulai = p0?.[0]?.start_on as string | undefined;
+  const dilewati = mulai ? h.tx.filter((t) => t.occurredAt.slice(0, 10) < mulai).length : 0;
+  const txImpor = mulai ? h.tx.filter((t) => t.occurredAt.slice(0, 10) >= mulai) : h.tx;
+  if (!txImpor.length) return gagal(`Semua transaksi di PDF ini sebelum ${mulai} (awal periode pertama), jadi tidak ada yang diimpor.`);
+
   let baru = 0, sudahAda = 0, duplikat = 0;
-  for (const t of h.tx) {
+  for (const t of txImpor) {
     const counter = t.counterBank ? idByName.get(t.counterBank) ?? null : null;
     const { data: ins, error } = await sb.from("transactions").insert({
       user_id: u.user.id, account_id: akun.id, counter_account_id: counter, direction: t.direction, amount: t.amount,
@@ -59,12 +66,12 @@ async function baca(formData: FormData) {
     : { data: null };
   await sb.from("statement_imports").insert({
     user_id: u.user.id, account_id: akun.id, period_id: per?.[0]?.id ?? null, file_name: file.name,
-    rows_total: h.tx.length, rows_new: baru, rows_matched: sudahAda, rows_duplicate: duplikat,
+    rows_total: txImpor.length, rows_new: baru, rows_matched: sudahAda, rows_duplicate: duplikat,
     bank_ending_balance: h.saldoAkhir, status: "perlu_dicek",
     note: JSON.stringify({ dari: h.periode?.dari, sampai: h.periode?.sampai, saldoAwal: h.saldoAwal, gagal: h.gagal, abaikanNet: h.abaikanNet ?? 0, bank: h.bank }),
   });
   revalidatePath("/", "layout");
-  redirect(`/impor?ok=1&total=${h.tx.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}&abaikan=${h.abaikan ?? 0}&bank=${h.bank}`);
+  redirect(`/impor?ok=1&lewat=${dilewati}&total=${txImpor.length}&baru=${baru}&ada=${sudahAda}&dup=${duplikat}&pindah=${h.pindahSendiri}&gagal=${h.gagal.length}&abaikan=${h.abaikan ?? 0}&bank=${h.bank}`);
 }
 
 export default async function Impor({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -78,6 +85,7 @@ export default async function Impor({ searchParams }: { searchParams: Promise<Re
         <div className="card warn">
           <h2>Hasil pembacaan{q.bank ? ` · ${q.bank}` : ""}</h2>
           <div className="line"><span className="sub">Transaksi terbaca</span><b>{q.total}</b></div>
+          {q.lewat && q.lewat !== "0" && <div className="line"><span className="sub">Dilewati (sebelum periode pertama)</span><b>{q.lewat}</b></div>}
           <div className="line"><span className="sub">Masuk ke Inbox sebagai Pending</span><b>{q.baru}</b></div>
           <div className="line"><span className="sub">Duplikat dilewati (ID sama)</span><b>{q.ada}</b></div>
           <div className="line"><span className="sub">Kemungkinan duplikat email (perlu dicek)</span><b>{q.dup}</b></div>
