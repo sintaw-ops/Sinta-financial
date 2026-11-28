@@ -6,13 +6,13 @@ const ITEMS = [
   { href: "/", label: "Beranda", d: "M3 11l9-8 9 8v10H3z" },
   { href: "/inbox", label: "Inbox", d: "M3 13h5l2 3h4l2-3h5M5 4h14l2 9v7H3v-7z" },
   { href: "/tambah", label: "Tambah", big: true },
-  { href: "/segera?f=Evaluasi", label: "Evaluasi", d: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
-  { href: "/segera?f=Rencana", label: "Rencana", d: "M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4" },
+  { href: "/evaluasi", label: "Evaluasi", d: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
+  { href: "/rencana", label: "Rencana", d: "M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4" },
 ];
 
 export default function Nav({ pending }: { pending: number }) {
   const path = usePathname();
-  const aktif = (href: string) => (href === "/" ? path === "/" : path.startsWith(href.split("?")[0]) && !href.startsWith("/segera"));
+  const aktif = (href: string) => (href === "/" ? path === "/" : href === "/rencana" ? path.startsWith("/rencana") || path.startsWith("/aset") : path.startsWith(href));
   return (
     <nav className="tabs" aria-label="Navigasi utama">
       {ITEMS.map((i) =>

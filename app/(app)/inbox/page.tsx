@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
@@ -44,12 +45,6 @@ async function tolak(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
-async function bukanDuplikat(formData: FormData) {
-  "use server";
-  const sb = await supabaseServer();
-  await sb.from("transactions").update({ duplicate_state: "bukan_duplikat" }).eq("id", String(formData.get("id")));
-  revalidatePath("/", "layout");
-}
 
 // Pembayaran tagihan kartu kredit / pindah uang ke akun sendiri: bukan pengeluaran.
 async function jadikanTransfer(formData: FormData) {
@@ -73,15 +68,6 @@ async function jadikanTransfer(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
-async function gabung(formData: FormData) {
-  "use server";
-  const sb = await supabaseServer();
-  await sb
-    .from("transactions")
-    .update({ status: "rejected", duplicate_state: "digabung" })
-    .eq("id", String(formData.get("id")));
-  revalidatePath("/", "layout");
-}
 
 const SUMBER: Record<string, string> = {
   email: "dari email", pdf: "dari PDF", manual: "input manual", resi: "dari resi",
@@ -143,12 +129,10 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
             {dup && <div className="note-warn"><b>Kemungkinan duplikat.</b> Nominal dan akun cocok dengan transaksi lain yang sudah ada. Cek dulu sebelum validasi.</div>}
 
             {dup ? (
-              <form className="actions">
-                <input type="hidden" name="id" value={t.id} />
-                <button className="btn outline" formAction={gabung}>Ini duplikat</button>
-                <button className="btn" formAction={bukanDuplikat}>Bukan duplikat</button>
-                <span className="sub push" style={{ fontSize: 10 }}>Validasi dikunci</span>
-              </form>
+              <div className="actions">
+                <Link href={`/duplikat/${t.id}`} className="btn">Cek duplikat</Link>
+                <span className="sub" style={{ fontSize: 10 }}>Validasi dikunci sampai dicek</span>
+              </div>
             ) : (
               <form>
                 <input type="hidden" name="id" value={t.id} />
@@ -173,6 +157,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                 )}
                 <div className="actions">
                   <button className="btn" formAction={validasi}>Validasi</button>
+                  <Link href={`/transaksi/${t.id}`} className="btn outline">Edit</Link>
                   <button className="btn link push" formAction={tolak}>Tolak</button>
                 </div>
               </form>
