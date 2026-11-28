@@ -46,10 +46,10 @@ export default async function Beranda() {
       .eq("status", "validated").eq("direction", "keluar")
       .gte("occurred_at", awal).lte("occurred_at", akhir)
       .order("occurred_at", { ascending: false }),
-    sb.from("transactions").select("amount,income_type,occurred_at")
+    sb.from("transactions").select("amount,income_type,occurred_at,account_id")
       .eq("status", "validated").eq("direction", "masuk")
       .gte("occurred_at", awal).lte("occurred_at", akhir),
-    sb.from("accounts").select("id,name,is_emergency_fund"),
+    sb.from("accounts").select("id,name,kind,is_emergency_fund"),
     sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
 
@@ -93,6 +93,12 @@ export default async function Beranda() {
     .gte("occurred_at", awal).lte("occurred_at", akhir);
   const darurat = new Set((accs ?? []).filter((a) => a.is_emergency_fund).map((a) => a.id));
   const keDarurat = (pindah ?? []).filter((t) => darurat.has(t.counter_account_id as string) && !darurat.has(t.account_id as string)).reduce((a, t) => a + Number(t.amount), 0);
+  // bayar tagihan kartu kredit: uang kas yang keluar, menutup belanja kartu periode lalu (tidak dihitung sebagai pengeluaran baru)
+  const kartu = new Set((accs ?? []).filter((a) => a.kind === "kartu_kredit").map((a) => a.id));
+  const bayarTransfer = (pindah ?? []).filter((t) => kartu.has(t.counter_account_id as string));
+  const bayarMasuk = (masuk ?? []).filter((m) => m.income_type === "transfer_antar_akun" && kartu.has(m.account_id as string))
+    .filter((m) => !bayarTransfer.some((t) => Number(t.amount) === Number(m.amount)));
+  const bayarKartu = bayarTransfer.reduce((a, t) => a + Number(t.amount), 0) + bayarMasuk.reduce((a, m) => a + Number(m.amount), 0);
   const keluarNyata = semua.filter((t) => !t.asset_id);
   const dariBonus = keluarNyata.filter((t) => t.fund_sources && t.fund_sources.kind !== "gaji");
   const dariGajiNyata = keluarNyata.filter((t) => !t.fund_sources || t.fund_sources.kind === "gaji");
@@ -105,7 +111,9 @@ export default async function Beranda() {
     return [...m.entries()].sort((x, y) => y[1] - x[1]);
   };
   const rDalam = perNama(dalamBudget), rLuar = perNama(luarBudget), rBonus = perNama(dariBonus);
-  const sisaUang = pemasukan - jml(dalamBudget) - jml(luarBudget) - totalBeli - keDarurat;
+  // belanja pakai kartu periode ini belum mengeluarkan uang kas sampai tagihannya dibayar
+  const belanjaKartu = jml([...dalamBudget, ...luarBudget].filter((t) => kartu.has(t.account_id)));
+  const sisaUang = pemasukan - (jml(dalamBudget) + jml(luarBudget) - belanjaKartu) - totalBeli - keDarurat - bayarKartu;
   const pctMasuk = (v: number) => (pemasukan > 0 ? Math.max(0, Math.min(100, (v / pemasukan) * 100)) : 0);
 
   const msHari = 86_400_000;
@@ -171,6 +179,7 @@ export default async function Beranda() {
         {[
           { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
           { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
+          { l: "Bayar tagihan kartu kredit", v: bayarKartu, c: "#6b4aa3", n: "belanja periode lalu" },
           { l: "Pembelian aset", v: totalBeli, c: "#8A5A00", n: "" },
           { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: "" },
         ].map((r) => (
@@ -183,6 +192,9 @@ export default async function Beranda() {
           <b>{sisaUang >= 0 ? "Sisa belum dialokasikan" : "Melebihi pemasukan periode ini"}</b>
           <b style={{ color: sisaUang >= 0 ? "var(--teal)" : "var(--red)" }}>{rp(Math.abs(sisaUang))}</b>
         </div>
+        {belanjaKartu > 0 && (
+          <div className="sub" style={{ fontSize: 10, paddingTop: 4 }}>Belanja pakai kartu {rp(belanjaKartu)} sudah masuk Budget bulanan tapi belum mengeluarkan uang, jadi tidak mengurangi sisa sampai tagihannya dibayar.</div>
+        )}
         {jml(dariBonus) > 0 && (
           <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
             <span className="sub">Dibiayai bonus ({rBonus.map(([k]) => k).join(", ")}), tidak mengurangi sisa</span>
