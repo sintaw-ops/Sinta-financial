@@ -66,12 +66,14 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                   </Link>
                 ))}
                 {list.length === 0 && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
-                <form action={ubahPos} style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                <form action={ubahPos} style={{ display: "grid", gap: 8, marginTop: 6 }}>
                   <input type="hidden" name="id" value={i.id} /><input type="hidden" name="trip_id" value={id} />
-                  <input name="label" defaultValue={i.label} className="fselect" style={{ flex: 1 }} aria-label="Nama pos" />
-                  <input name="est_amount" inputMode="numeric" defaultValue={Math.round(Number(i.est_amount))} className="fselect" style={{ width: 110 }} aria-label="Estimasi (Rp)" />
-                  <button className="btn outline">Simpan</button>
-                  <button className="btn link" formAction={hapusPos} formNoValidate>Hapus</button>
+                  <input name="label" defaultValue={i.label} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Nama pos" />
+                  <input name="est_amount" inputMode="numeric" defaultValue={Math.round(Number(i.est_amount))} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Estimasi (Rp)" placeholder="Estimasi Rp" />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <button className="btn outline" style={{ width: "100%" }}>Simpan</button>
+                    <button className="btn link" formAction={hapusPos} formNoValidate style={{ width: "100%" }}>Hapus pos</button>
+                  </div>
                 </form>
               </div>
             </details>
@@ -80,11 +82,12 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         {tanpaPos > 0 && (
           <div className="trow"><span style={{ fontSize: 12, fontWeight: 600 }}>Belum masuk pos</span><b style={{ fontSize: 12 }}>{rp(tanpaPos)}</b></div>
         )}
-        <form action={tambahPos} style={{ display: "flex", gap: 6, padding: "10px 0 8px", borderTop: "1px solid var(--hair)" }}>
+        <form action={tambahPos} style={{ display: "grid", gap: 8, padding: "12px 0 8px", borderTop: "1px solid var(--hair)" }}>
           <input type="hidden" name="trip_id" value={id} />
-          <input name="label" placeholder="Pos baru (mis. Hotel)" className="fselect" style={{ flex: 1 }} required />
-          <input name="est_amount" inputMode="numeric" placeholder="Estimasi Rp" className="fselect" style={{ width: 110 }} />
-          <button className="btn">Tambah</button>
+          <div className="flabel">Tambah pos</div>
+          <input name="label" placeholder="Nama pos (mis. Asuransi)" className="fselect" style={{ width: "100%", minWidth: 0 }} required />
+          <input name="est_amount" inputMode="numeric" placeholder="Estimasi Rp" className="fselect" style={{ width: "100%", minWidth: 0 }} />
+          <button className="btn block">Tambah pos</button>
         </form>
       </div>
 
