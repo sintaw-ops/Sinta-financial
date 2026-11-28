@@ -124,6 +124,20 @@ ok("Jenius kartu kredit", () => {
   assert.equal(p.occurredAt, "2026-11-27T09:53:22+07:00");
 });
 
+ok("Jenius CC: Gojek recurring", () => {
+  const txt = `Hi Sinta Wulandari, Thank you for using Jenius Credit Card. You've just made a transaction with
+Card number: 400000******0000
+Merchant: GOJEK RECURRING NON3DS JAKARTA SELATID
+Transaction date & time: 21 NOV 2026 13:21:18 WIB
+Total: IDR 9,000.00`;
+  const p = parseEmail(txt)!;
+  assert.equal(p.bank, "jenius_cc");
+  assert.equal(p.amount, 9000);
+  assert.equal(p.merchant, "GOJEK RECURRING NON3DS JAKARTA SELATID");
+  assert.equal(p.occurredAt, "2026-11-21T13:21:18+07:00");
+  assert.equal(p.saranJam, undefined); // CC: tidak ditebak dari jam
+});
+
 ok("Jago kartu debit (tanpa merchant, waktu dari email)", () => {
   const txt = "Halo Sinta Wulandari, Kamu telah melakukan transaksi sebesar Rp8.000 menggunakan kartu debit Jago. Kamu bisa melihat riwayat transaksi di Rincian Kantong";
   const when = Date.parse("2026-11-26T08:12:00+07:00");
