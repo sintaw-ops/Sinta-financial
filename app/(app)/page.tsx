@@ -77,6 +77,16 @@ export default async function Beranda() {
     .reduce((a, m) => a + Number(m.amount), 0);
   const gaji = (masuk ?? []).find((m) => m.income_type === "gaji_bulanan");
 
+  // transaksi aset periode ini (pembelian/pencairan): bukan pengeluaran, tidak mengurangi budget
+  const [{ data: txAset }, { data: asetNama }] = await Promise.all([
+    sb.from("transactions").select("id,amount,occurred_at,asset_id,asset_action,asset_quantity,merchant")
+      .eq("status", "validated").not("asset_id", "is", null).gte("occurred_at", awal).lte("occurred_at", akhir)
+      .order("occurred_at", { ascending: false }),
+    sb.from("assets").select("id,name,unit"),
+  ]);
+  const asetMap = new Map((asetNama ?? []).map((x) => [x.id, x]));
+  const totalBeli = (txAset ?? []).filter((t) => t.asset_action === "beli").reduce((x, t) => x + Number(t.amount), 0);
+
   const msHari = 86_400_000;
   const total = Math.round((new Date(period.end_on).getTime() - new Date(period.start_on).getTime()) / msHari) + 1;
   const ke = Math.min(total, Math.max(1, Math.round((new Date(today).getTime() - new Date(period.start_on).getTime()) / msHari) + 1));
@@ -180,6 +190,27 @@ export default async function Beranda() {
           );
         })}
       </div>
+
+      <Link href="/aset/riwayat" style={{ textDecoration: "none", color: "inherit" }}>
+        <div className="card" style={{ padding: "12px 16px 4px" }}>
+          <div className="line" style={{ paddingBottom: 6 }}><h2>Transaksi aset</h2><h2>{rp(totalBeli)}</h2></div>
+          {(txAset ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada pembelian atau pencairan aset periode ini.</p>}
+          {(txAset ?? []).map((t) => {
+            const a = asetMap.get(t.asset_id as string);
+            const beli = t.asset_action === "beli";
+            return (
+              <div key={t.id} className="trow">
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600 }}>{beli ? "Beli" : "Cairkan"} {a?.name ?? "aset"}</div>
+                  <div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)}{t.asset_quantity ? ` · ${Number(t.asset_quantity)} ${a?.unit ?? ""}` : ""}</div>
+                </div>
+                <b style={{ fontSize: 12 }}>{beli ? "" : "+"}{rp(t.amount)}</b>
+              </div>
+            );
+          })}
+          <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Tidak dihitung sebagai pengeluaran.</div>
+        </div>
+      </Link>
 
       <div className="card" style={{ padding: "12px 16px 4px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Hari ini</h2><h2>{rp(totalHariIni)}</h2></div>
