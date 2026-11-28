@@ -23,8 +23,10 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
   const aset = (data ?? []) as Aset[];
   const idx = daftar.findIndex((x) => x.id === p.id);
   const enam = daftar.slice(idx, idx + 6).reverse();
-  const titik = await riwayatAset(sb, aset, enam);
-  const t = titik[titik.length - 1];
+  // periode sebelum aset pertama dicatat tidak punya riwayat harga sungguhan, jadi tidak ditampilkan
+  const awalCatat = aset.map((a) => wibTgl((a as Aset & { created_at: string }).created_at)).sort()[0] ?? today;
+  const titik = (await riwayatAset(sb, aset, enam)).filter((x) => x.end >= awalCatat);
+  const t = titik[titik.length - 1] ?? { id: p.id, start: p.start_on, end: p.end_on, total: 0, beli: 0, cair: 0, harga: 0, perKind: {} as Record<string, number> };
   const sebelum = titik.length > 1 ? titik[titik.length - 2].total : null;
   const naik = sebelum === null ? null : t.total - sebelum;
   const modalAset = aset.reduce((a, x) => a + modal(x), 0), nilaiAset = aset.reduce((a, x) => a + nilai(x), 0);
@@ -61,7 +63,7 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
       <div className="seg"><Link href={`/evaluasi?p=${p.id}`}>Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset" className="on">Aset</Link></div>
       {aset.length === 0 && <div className="note-warn">Belum ada aset tercatat. Tambahkan di tab Rencana.</div>}
 
-      <div className="card" style={{ display: "flex", padding: "14px 0" }}>
+      <div className="card" style={{ display: "flex", flexDirection: "row", alignItems: "stretch", padding: "14px 0", gap: 0 }}>
         <div style={{ flex: 1, textAlign: "center" }}><div className="sub">Total aset</div><b>{juta(t.total)}</b></div>
         <div style={{ flex: 1, textAlign: "center", borderLeft: "1px solid #E6E2D9", borderRight: "1px solid #E6E2D9" }}><div className="sub">Naik periode ini</div><b style={{ color: (naik ?? 0) >= 0 ? "var(--teal)" : "var(--red)" }}>{naik === null ? "-" : (naik >= 0 ? "+" : "−") + juta(Math.abs(naik))}</b></div>
         <div style={{ flex: 1, textAlign: "center" }}><div className="sub">Return total</div><b style={{ color: ret >= 0 ? "var(--teal)" : "var(--red)" }}>{pct(ret)}</b></div>
@@ -81,6 +83,8 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
         <div className="sub" style={{ fontSize: 10 }}>Dalam jutaan rupiah. Nilai periode lampau dihitung ulang dari jumlah aset, pembelian, pencairan, dan riwayat harga yang tersimpan, jadi berupa perkiraan.</div>
       </div>
 
+      {naik === null && aset.length > 0 && <div className="note-warn">Aset baru mulai dicatat {tgl(awalCatat)}, jadi perubahan nilai per periode baru terlihat mulai periode berikutnya.</div>}
+      {naik !== null && (<>
       <div className="card">
         <h2>Dari mana perubahan {naik === null ? "" : sg(naik)}</h2>
         <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", gap: 2 }}>
@@ -103,6 +107,8 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
           <div className="sub" style={{ fontSize: 10 }}>Termasuk setoran dan perubahan harga.</div>
         </div>
       )}
+
+      </>)}
 
       <div className="card">
         <h2>Aktivitas periode ini</h2>
