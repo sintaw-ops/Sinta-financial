@@ -15,6 +15,7 @@ export async function buatTrip(fd: FormData) {
     name, start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null,
   }).select("id").single();
   if (error || !data) redirect("/liburan?e=" + encodeURIComponent(error?.message ?? "Gagal membuat trip."));
+  await sb.from("trip_members").insert({ trip_id: data.id, name: "Saya", is_me: true, sort: 0 });
   const POS = ["Tiket pesawat", "Hotel", "Makan", "Transport lokal", "Tiket & aktivitas", "Belanja", "Oleh-oleh", "Lain-lain"];
   await sb.from("trip_items").insert(POS.map((label, sort) => ({ trip_id: data.id, label, est_amount: 0, sort })));
   revalidatePath("/liburan");
@@ -62,4 +63,23 @@ export async function hapusTrip(fd: FormData) {
   await sb.from("trips").delete().eq("id", String(fd.get("id")));
   revalidatePath("/liburan");
   redirect("/liburan");
+}
+
+export async function tambahAnggota(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  const nama = String(fd.get("name") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!nama.length) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent("Nama anggota wajib diisi."));
+  const { count } = await sb.from("trip_members").select("id", { count: "exact", head: true }).eq("trip_id", trip_id);
+  const { error } = await sb.from("trip_members").insert(nama.map((name, i) => ({ trip_id, name, is_me: false, sort: (count ?? 0) + i })));
+  if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
+  revalidatePath(`/liburan/${trip_id}`);
+  redirect(`/liburan/${trip_id}`);
+}
+
+export async function hapusAnggota(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  await sb.from("trip_members").delete().eq("id", String(fd.get("id"))).eq("is_me", false);
+  revalidatePath(`/liburan/${trip_id}`);
 }

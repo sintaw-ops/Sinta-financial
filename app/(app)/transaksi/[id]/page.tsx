@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN } from "@/lib/format";
-import { muatTripOpsi, parseTripPos } from "@/lib/trip";
-import { TripSelect } from "../../trip-select";
+import { muatTripOpsi, parseTripPos, parseBagi } from "@/lib/trip";
+import { TripSelect, BagiSelect, DariAnggota, bagiAwal } from "../../trip-select";
 
 async function simpan(formData: FormData) {
   "use server";
@@ -33,7 +33,18 @@ async function simpan(formData: FormData) {
     category_id: kategori, income_type: jenis,
     fund_source_id: direction === "keluar" ? ((formData.get("fund_source_id") as string) || null) : null,
   };
-  if (formData.has("trip_pos")) Object.assign(upd, direction === "keluar" ? await parseTripPos(sb, formData.get("trip_pos")) : { trip_id: null, trip_item_id: null });
+  if (formData.has("trip_pos")) {
+    if (direction === "keluar") {
+      const tp = await parseTripPos(sb, formData.get("trip_pos"));
+      const b = await parseBagi(sb, formData, amount, tp.trip_id);
+      Object.assign(upd, tp, { trip_id: b.trip_id, split_with: b.split_with, my_share: b.my_share });
+    } else Object.assign(upd, { trip_id: null, trip_item_id: null, split_with: null, my_share: null });
+  }
+  if (direction === "masuk" && formData.has("dari_anggota")) {
+    const mid = (formData.get("dari_anggota") as string) || null;
+    const { data: m } = mid ? await sb.from("trip_members").select("trip_id").eq("id", mid).maybeSingle() : { data: null };
+    Object.assign(upd, { trip_member_id: mid, trip_id: m?.trip_id ?? null });
+  }
   if (aksi === "validasi") { upd.status = "validated"; upd.validated_at = new Date().toISOString(); }
   let q = sb.from("transactions").update(upd).eq("id", id);
   if (aksi === "validasi") q = q.or("duplicate_state.is.null,duplicate_state.neq.kandidat");
@@ -118,7 +129,22 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
         {tripOpsi.length > 0 && (
           <div className="fgroup"><div className="flabel">Trip liburan (opsional)</div>
             <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} style={{ width: "100%" }} />
+            <BagiSelect trips={tripOpsi} defaultValue={bagiAwal(tripOpsi, t)} style={{ width: "100%" }} />
+            {tripOpsi.filter((x) => x.members.length > 1).map((x) => (
+              <div key={x.id} className="chips" style={{ marginTop: 4 }}>
+                <span className="sub" style={{ fontSize: 10, width: "100%" }}>Atau pilih sendiri yang ikut membagi ({x.name}); porsiku = nominal ÷ jumlah dicentang:</span>
+                {x.members.map((m) => (
+                  <label className="chip sm" key={m.id}><input type="checkbox" name={`m_${m.id}`} defaultChecked={(t.split_with ?? []).includes(m.id) && bagiAwal(tripOpsi, t) === ""} /><span>{m.name}</span></label>
+                ))}
+              </div>
+            ))}
             <div className="sub" style={{ fontSize: 10 }}>Hubungkan ke pos trip agar masuk realisasi. Pakai kategori Liburan agar tercatat di halaman Liburan.</div></div>
+        )}
+
+        {tripOpsi.some((x) => x.members.some((m) => !m.is_me)) && (
+          <div className="fgroup"><div className="flabel">Pengembalian patungan (kalau Masuk)</div>
+            <DariAnggota trips={tripOpsi} defaultValue={t.trip_member_id} style={{ width: "100%" }} />
+            <div className="sub" style={{ fontSize: 10 }}>Pilih jenis pemasukan "Pengembalian patungan" lalu pilih dari siapa. Tidak dihitung sebagai pemasukan.</div></div>
         )}
 
         <label className="fgroup"><span className="flabel">Catatan</span><input name="note" type="text" defaultValue={t.note ?? ""} /></label>

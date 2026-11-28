@@ -11,5 +11,6 @@ export const JENIS_PEMASUKAN = [
   ["hasil_investasi", "Hasil investasi"],
   ["pencairan_aset", "Pencairan aset"],
   ["transfer_antar_akun", "Transfer antar akun"],
+  ["pengembalian_patungan", "Pengembalian patungan"],
   ["lainnya", "Lainnya"],
 ] as const;

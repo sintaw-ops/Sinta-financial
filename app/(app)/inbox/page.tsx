@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
 import { syncGmail } from "@/lib/gmail-sync";
-import { muatTripOpsi, parseTripPos } from "@/lib/trip";
-import { TripSelect } from "../trip-select";
+import { muatTripOpsi, parseTripPos, parseBagi } from "@/lib/trip";
+import { TripSelect, BagiSelect, DariAnggota, bagiAwal } from "../trip-select";
 
 export const maxDuration = 60;
 
@@ -34,7 +34,19 @@ async function validasi(formData: FormData) {
   const category_id = (formData.get("category_id") as string) || null;
   const income_type = (formData.get("income_type") as string) || null;
   const sumber = formData.has("fund_source_id") ? { fund_source_id: (formData.get("fund_source_id") as string) || null } : {};
-  const tripCols = formData.has("trip_pos") ? await parseTripPos(sb, formData.get("trip_pos")) : {};
+  let tripCols: Record<string, unknown> = formData.has("trip_pos") ? await parseTripPos(sb, formData.get("trip_pos")) : {};
+  if (formData.has("bagi") && !income_type) {
+    const { data: tx } = await sb.from("transactions").select("amount").eq("id", id).maybeSingle();
+    const b = await parseBagi(sb, formData, Number(tx?.amount ?? 0), (tripCols.trip_id as string | null | undefined) ?? null);
+    tripCols = { ...tripCols, ...b };
+  }
+  if (formData.has("dari_anggota")) {
+    const mid = (formData.get("dari_anggota") as string) || null;
+    if (mid) {
+      const { data: m } = await sb.from("trip_members").select("trip_id").eq("id", mid).maybeSingle();
+      tripCols = { ...tripCols, trip_member_id: mid, trip_id: m?.trip_id ?? null };
+    } else tripCols = { ...tripCols, trip_member_id: null };
+  }
   const { data, error } = await sb
     .from("transactions")
     .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type, ...sumber, ...tripCols })
@@ -172,6 +184,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       <option value="" disabled>Belum ditentukan</option>
                       {JENIS_PEMASUKAN.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
+                    <DariAnggota trips={tripOpsi} defaultValue={t.trip_member_id} />
                   </div>
                 ) : keluar ? (
                   <div className="saran">
@@ -181,6 +194,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       {(cats ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                     <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} />
+                    <BagiSelect trips={tripOpsi} defaultValue={bagiAwal(tripOpsi, t)} />
                     {(sumberDana ?? []).length > 0 && (
                       <select name="fund_source_id" defaultValue={t.fund_source_id ?? ""} aria-label="Sumber dana" className="fselect" style={{ width: "auto" }}>
                         <option value="">Dari gaji</option>

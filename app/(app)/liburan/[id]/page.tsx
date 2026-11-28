@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
-import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip } from "../actions";
+import { porsi } from "@/lib/trip";
+import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapusAnggota } from "../actions";
 
-type Tx = { id: string; amount: number; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
+type Tx = { id: string; amount: number; my_share: number | null; split_with: string[] | null; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
 
 export default async function TripDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string }> }) {
   const { id } = await params;
@@ -12,15 +13,21 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const sb = await supabaseServer();
   const { data: trip } = await sb.from("trips").select("*").eq("id", id).maybeSingle();
   if (!trip) notFound();
-  const [{ data: items }, { data: txs }] = await Promise.all([
+  const [{ data: items }, { data: txs }, { data: anggota }, { data: balik }] = await Promise.all([
     sb.from("trip_items").select("id,label,est_amount").eq("trip_id", id).order("sort").order("created_at"),
-    sb.from("transactions").select("id,amount,merchant,occurred_at,trip_item_id,fund_sources(label)")
+    sb.from("transactions").select("id,amount,my_share,split_with,merchant,occurred_at,trip_item_id,fund_sources(label)")
       .eq("trip_id", id).eq("status", "validated").eq("direction", "keluar").order("occurred_at", { ascending: false }),
+    sb.from("trip_members").select("id,name,is_me").eq("trip_id", id).order("sort").order("created_at"),
+    sb.from("transactions").select("trip_member_id,amount").eq("trip_id", id).eq("status", "validated").eq("direction", "masuk").eq("income_type", "pengembalian_patungan"),
   ]);
   const rows = (txs ?? []) as unknown as Tx[];
-  const real = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + Number(t.amount), 0);
+  const real = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + porsi(t), 0);
   const est = (items ?? []).reduce((a, i) => a + Number(i.est_amount), 0);
-  const realTotal = rows.reduce((a, t) => a + Number(t.amount), 0);
+  const realTotal = rows.reduce((a, t) => a + porsi(t), 0);
+  const dibayar = rows.reduce((a, t) => a + Number(t.amount), 0);
+  // tagihan ke anggota: nominal ÷ jumlah yang ikut membagi (titipan = penuh), dikurangi pengembalian yang sudah masuk
+  const tagih = (mid: string) => rows.filter((t) => (t.split_with ?? []).includes(mid)).reduce((a, t) => a + Number(t.amount) / (t.split_with ?? [1]).length, 0);
+  const sudah = (mid: string) => (balik ?? []).filter((b) => b.trip_member_id === mid).reduce((a, b) => a + Number(b.amount), 0);
   const tanpaPos = real(null);
   const selisih = est - realTotal;
   const hari = trip.start_on && trip.end_on ? Math.round((new Date(trip.end_on).getTime() - new Date(trip.start_on).getTime()) / 86_400_000) + 1 : 0;
@@ -35,7 +42,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         <div className="top"><span>Realisasi / Estimasi</span></div>
         <div className="big">{rp(realTotal)}</div>
         <div className="sub" style={{ color: "inherit", opacity: 0.85 }}>
-          Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
+          {dibayar !== realTotal ? `Dibayar ${rp(dibayar)} · ` : ""}Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
         </div>
       </div>
 
@@ -62,7 +69,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                 {list.map((t) => (
                   <Link key={t.id} href={`/transaksi/${t.id}`} className="trow">
                     <div><div style={{ fontSize: 12 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)}{t.fund_sources ? ` · ${t.fund_sources.label}` : ""}</div></div>
-                    <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
+                    <b style={{ fontSize: 12 }}>{rp(porsi(t))}{t.my_share !== null ? <span className="sub" style={{ fontWeight: 400 }}> dari {rp(t.amount)}</span> : null}</b>
                   </Link>
                 ))}
                 {list.length === 0 && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
@@ -102,6 +109,34 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           ))}
         </div>
       )}
+
+      <div className="card" style={{ padding: "12px 16px 8px" }}>
+        <h2 style={{ paddingBottom: 6 }}>Anggota & patungan</h2>
+        {(anggota ?? []).map((m) => {
+          const t = tagih(m.id), b = sudah(m.id);
+          return (
+            <div key={m.id} className="trow">
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600 }}>{m.name}{m.is_me ? " (kamu)" : ""}</div>
+                {!m.is_me && <div className="sub" style={{ fontSize: 10 }}>ditagih {rp(t)} · sudah kembali {rp(b)}</div>}
+              </div>
+              {!m.is_me && (
+                <form action={hapusAnggota} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <b style={{ fontSize: 12, color: t - b > 0 ? "var(--amber)" : "var(--green, #2e8b57)" }}>{t - b > 0 ? `sisa ${rp(t - b)}` : "lunas"}</b>
+                  <input type="hidden" name="id" value={m.id} /><input type="hidden" name="trip_id" value={id} />
+                  <button className="btn link" aria-label={`Hapus ${m.name}`}>Hapus</button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+        <form action={tambahAnggota} style={{ display: "grid", gap: 8, padding: "10px 0 6px", borderTop: "1px solid var(--hair)" }}>
+          <input type="hidden" name="trip_id" value={id} />
+          <input name="name" placeholder="Nama anggota (pisahkan koma: Nada, Thesya)" className="fselect" style={{ width: "100%", minWidth: 0 }} required />
+          <button className="btn outline block">Tambah anggota</button>
+        </form>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Di Inbox pilih "Sama rata" untuk membagi, atau "Titipan" untuk belanjaan orang lain. Uang yang dikembalikan dicatat sebagai Pengembalian patungan.</div>
+      </div>
 
       <div className="card">
         <h2>Ubah trip</h2>

@@ -73,7 +73,7 @@ export default async function Beranda() {
   const totalBudget = [...budget.values()].reduce((a, b) => a + b, 0);
   const totalPakai = dariGaji.reduce((a, t) => a + Number(t.amount), 0);
   const pemasukan = (masuk ?? [])
-    .filter((m) => !["transfer_antar_akun", "pencairan_aset"].includes(m.income_type ?? ""))
+    .filter((m) => !["transfer_antar_akun", "pencairan_aset", "pengembalian_patungan"].includes(m.income_type ?? ""))
     .reduce((a, m) => a + Number(m.amount), 0);
   const gaji = (masuk ?? []).find((m) => m.income_type === "gaji_bulanan");
 

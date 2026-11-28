@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
+import { porsi } from "@/lib/trip";
 
 type Tx = {
   id: string; amount: number; merchant: string | null; occurred_at: string; account_id: string;
@@ -32,7 +33,7 @@ export default async function EvaluasiLiburan() {
   const [{ data: trips }, { data: tItems }, { data: tTx }] = await Promise.all([
     sb.from("trips").select("id,name,start_on,end_on").order("start_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }),
     sb.from("trip_items").select("trip_id,est_amount"),
-    sb.from("transactions").select("trip_id,amount").not("trip_id", "is", null).eq("status", "validated").eq("direction", "keluar"),
+    sb.from("transactions").select("trip_id,amount,my_share").not("trip_id", "is", null).eq("status", "validated").eq("direction", "keluar"),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
   const rows = (data ?? []) as unknown as Tx[];
@@ -59,7 +60,7 @@ export default async function EvaluasiLiburan() {
         {(trips ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada trip. Buat di Rencana liburan.</p>}
         {(trips ?? []).map((t) => {
           const est = (tItems ?? []).filter((i) => i.trip_id === t.id).reduce((a, i) => a + Number(i.est_amount), 0);
-          const real = (tTx ?? []).filter((x) => x.trip_id === t.id).reduce((a, x) => a + Number(x.amount), 0);
+          const real = (tTx ?? []).filter((x) => x.trip_id === t.id).reduce((a, x) => a + porsi(x), 0);
           const pct = est > 0 ? Math.min(100, Math.round((real / est) * 100)) : 0;
           const lebih = est > 0 && real > est;
           return (
