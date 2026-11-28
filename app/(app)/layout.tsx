@@ -1,5 +1,7 @@
 import { supabaseServer } from "@/lib/supabase/server";
+import { Suspense } from "react";
 import Nav from "./nav";
+import Feedback from "./feedback";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <main className="shell">
       {children}
+      <Suspense fallback={null}><Feedback stamp={Date.now()} /></Suspense>
       <Nav pending={count ?? 0} />
     </main>
   );
