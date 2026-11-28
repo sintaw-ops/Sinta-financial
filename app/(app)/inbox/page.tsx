@@ -1,6 +1,26 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
+import { syncGmail } from "@/lib/gmail-sync";
+
+async function segarkan() {
+  "use server";
+  const sb = await supabaseServer();
+  let pesan: string;
+  try {
+    const r = await syncGmail(sb);
+    pesan =
+      r.dilewati ??
+      `${r.baru} baru, ${r.sudahAda} sudah ada` +
+        (r.kandidatDuplikat ? `, ${r.kandidatDuplikat} kemungkinan duplikat` : "") +
+        (r.tidakDikenali.length ? `. ${r.tidakDikenali.length} email belum dikenali: ${[...new Set(r.tidakDikenali)].slice(0, 3).join("; ")}` : "");
+  } catch (e) {
+    pesan = "Gagal: " + (e instanceof Error ? e.message : "tidak diketahui");
+  }
+  revalidatePath("/", "layout");
+  redirect("/inbox?sync=" + encodeURIComponent(pesan));
+}
 
 async function validasi(formData: FormData) {
   "use server";
@@ -41,18 +61,34 @@ async function gabung(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
-export default async function Inbox() {
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string }> }) {
+  const { sync } = await searchParams;
   const sb = await supabaseServer();
-  const [{ data: rows }, { data: cats }, { data: accs }] = await Promise.all([
+  const [{ data: rows }, { data: cats }, { data: accs }, { data: conn }] = await Promise.all([
     sb.from("transactions").select("*").eq("status", "pending").order("occurred_at", { ascending: false }),
     sb.from("categories").select("id,name").eq("kind", "pengeluaran").order("sort"),
     sb.from("accounts").select("id,name"),
+    sb.from("gmail_connections").select("email,last_synced_at").maybeSingle(),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
 
   return (
     <>
       <h1>Inbox · {rows?.length ?? 0} Pending</h1>
+      <div className="card">
+        {conn ? (
+          <form action={segarkan} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <span className="muted">
+              Gmail {conn.email}
+              {conn.last_synced_at && <> · terakhir {new Date(conn.last_synced_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" })}</>}
+            </span>
+            <button className="btn">Segarkan</button>
+          </form>
+        ) : (
+          <a className="btn" style={{ display: "block", textAlign: "center" }} href="/api/gmail/connect">Hubungkan Gmail</a>
+        )}
+        {sync && <p className="muted" style={{ margin: "10px 0 0" }}>{sync}</p>}
+      </div>
       {(rows ?? []).length === 0 && <div className="card muted">Semua sudah divalidasi.</div>}
       {(rows ?? []).map((t) => {
         const dup = t.duplicate_state === "kandidat";
