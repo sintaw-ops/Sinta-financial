@@ -48,6 +48,8 @@ export default async function AsetPage() {
         {aset.length > 0 && <div className="top" style={{ opacity: 0.9 }}><span>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({pct(totalModal ? (untung / totalModal) * 100 : 0)}) dari modal investasi</span></div>}
       </div>
 
+      <Link href="/aset/insight" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Insight aset</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Lihat ›</span></Link>
+
       {komposisi.length > 0 && (
         <div className="card">
           <h2>Komposisi</h2>
@@ -61,7 +63,7 @@ export default async function AsetPage() {
       )}
 
       <div className="card">
-        <div className="line"><h2>Dana darurat</h2><Link href="/segera?f=Target dana darurat" className="sub" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target ›</Link></div>
+        <div className="line"><h2>Dana darurat</h2><Link href="/aset/dana-darurat" className="sub" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target ›</Link></div>
         <div className="title">{rp(darurat)}</div>
         <div className="sub">dari {rp(target)}{target ? ` · ${Math.min(100, Math.round((darurat / target) * 100))}%` : ""}</div>
         <div className="bar"><i style={{ width: Math.min(100, target ? (darurat / target) * 100 : 0) + "%" }} /></div>

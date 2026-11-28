@@ -62,8 +62,8 @@ export default async function Rencana() {
       </div>
 
       <div className="actions">
-        <Link href="/segera?f=Ubah budget" className="btn" style={{ flex: 1 }}>Ubah budget</Link>
-        <Link href="/segera?f=Riwayat budget" className="btn outline">Riwayat</Link>
+        <Link href="/rencana/ubah" className="btn" style={{ flex: 1 }}>Ubah budget</Link>
+        <Link href="/rencana/riwayat" className="btn outline">Riwayat</Link>
       </div>
     </>
   );

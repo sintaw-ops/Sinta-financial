@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { supabaseServer } from "@/lib/supabase/server";
+import { rp, tgl } from "@/lib/format";
+import { wibTgl } from "@/lib/periode";
+
+type Line = { id: string; kind: string; category_id: string | null; label: string; amount: number; ends_on: string | null; is_periodic: boolean; sort: number };
+
+const tambahHari = (d: string, n: number) => new Date(new Date(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+
+async function terapkan(sb: Awaited<ReturnType<typeof supabaseServer>>, dari: string, lines: Omit<Line, "id">[], alasan: string | null) {
+  let { data: v } = await sb.from("budget_versions").select("id").eq("effective_from", dari).maybeSingle();
+  if (v) {
+    await sb.from("budget_lines").delete().eq("version_id", v.id);
+    if (alasan) await sb.from("budget_versions").update({ reason: alasan }).eq("id", v.id);
+  } else {
+    const r = await sb.from("budget_versions").insert({ effective_from: dari, reason: alasan }).select("id").single();
+    v = r.data;
+  }
+  if (!v) throw new Error("Gagal membuat versi budget");
+  const { error } = await sb.from("budget_lines").insert(lines.map((l) => ({ ...l, version_id: v!.id })));
+  if (error) throw new Error(error.message);
+}
+
+async function simpan(formData: FormData) {
+  "use server";
+  const sb = await supabaseServer();
+  const today = wibTgl(new Date());
+  const { data: p } = await sb.from("periods").select("*").lte("start_on", today).gte("end_on", today).single();
+  const { data: ver } = await sb.from("budget_versions").select("id").lte("effective_from", p.start_on).order("effective_from", { ascending: false }).limit(1).single();
+  const { data: lama } = await sb.from("budget_lines").select("*").eq("version_id", ver!.id).order("sort");
+  const asal = (lama ?? []) as Line[];
+  const baru = asal.map(({ id, ...l }) => ({ ...l, amount: Number(String(formData.get("l_" + id)).replace(/\D/g, "")) || 0 }));
+  const lamaTanpaId = asal.map(({ id, ...l }) => { void id; return l; });
+  const alasan = ((formData.get("alasan") as string) || "").trim() || null;
+  const mode = String(formData.get("mode"));
+  try {
+    if (mode === "berikutnya") await terapkan(sb, tambahHari(p.end_on, 1), baru, alasan);
+    else {
+      await terapkan(sb, p.start_on, baru, alasan);
+      if (mode === "sekali") await terapkan(sb, tambahHari(p.end_on, 1), lamaTanpaId, "Kembali ke budget awal setelah perubahan sekali");
+    }
+  } catch (e) {
+    redirect("/rencana/ubah?e=" + encodeURIComponent(e instanceof Error ? e.message : "Gagal menyimpan"));
+  }
+  revalidatePath("/", "layout");
+  redirect("/rencana");
+}
+
+export default async function Ubah({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
+  const { e } = await searchParams;
+  const sb = await supabaseServer();
+  const today = wibTgl(new Date());
+  const { data: p } = await sb.from("periods").select("*").lte("start_on", today).gte("end_on", today).maybeSingle();
+  if (!p) return <div className="card">Belum ada periode aktif.</div>;
+  const { data: ver } = await sb.from("budget_versions").select("id").lte("effective_from", p.start_on).order("effective_from", { ascending: false }).limit(1).maybeSingle();
+  const [{ data: lines }, { data: cats }] = await Promise.all([
+    ver ? sb.from("budget_lines").select("*").eq("version_id", ver.id).order("sort") : Promise.resolve({ data: [] as never[] }),
+    sb.from("categories").select("id,name"),
+  ]);
+  const nama = new Map((cats ?? []).map((c) => [c.id, c.name]));
+  const L = (lines ?? []) as Line[];
+  const grup: [string, string][] = [["pemasukan", "Pemasukan"], ["disisihkan", "Disisihkan di awal periode"], ["pengeluaran", "Budget pengeluaran"]];
+  const sisih = L.filter((l) => l.kind !== "pengeluaran" && l.kind !== "pemasukan").reduce((a, l) => a + Number(l.amount), 0);
+  const keluar = L.filter((l) => l.kind === "pengeluaran").reduce((a, l) => a + Number(l.amount), 0);
+  const gaji = L.filter((l) => l.kind === "pemasukan").reduce((a, l) => a + Number(l.amount), 0);
+
+  return (
+    <>
+      <div className="head"><h1>Edit master budget</h1><Link href="/rencana" className="btn link">Batal</Link></div>
+      <form action={simpan} className="fgroup" style={{ gap: 12 }}>
+        <div className="fgroup"><div className="flabel">Perubahan berlaku</div>
+          <div className="chips">
+            <label className="chip"><input type="radio" name="mode" value="sekali" /><span>Hanya periode ini</span></label>
+            <label className="chip"><input type="radio" name="mode" value="mulai" defaultChecked /><span>Mulai periode ini ({tgl(p.start_on)})</span></label>
+            <label className="chip"><input type="radio" name="mode" value="berikutnya" /><span>Mulai berikutnya ({tgl(tambahHari(p.end_on, 1))})</span></label>
+          </div>
+          <div className="sub" style={{ fontSize: 10 }}>"Hanya periode ini" tidak mengubah master. Periode berikutnya kembali ke angka lama.</div></div>
+        {grup.map(([k, judul]) => (
+          <div key={k} className="card" style={{ padding: "12px 16px 8px" }}>
+            <h2>{judul}</h2>
+            {L.filter((l) => l.kind === k).map((l) => (
+              <label key={l.id} className="trow" style={{ gap: 10 }}>
+                <span style={{ fontSize: 12 }}>{(l.category_id && nama.get(l.category_id)) || l.label}{l.is_periodic && <span className="sub"> · dana berkala</span>}{l.ends_on && <span className="sub"> · berakhir {tgl(l.ends_on)}</span>}</span>
+                <input name={"l_" + l.id} type="text" inputMode="numeric" defaultValue={Math.round(l.amount)} style={{ width: 130, textAlign: "right" }} />
+              </label>
+            ))}
+          </div>
+        ))}
+        <label className="fgroup"><span className="flabel">Alasan perubahan (opsional, tersimpan di riwayat)</span><input name="alasan" type="text" /></label>
+        <div className="card">
+          <div className="line"><span className="sub">Total alokasi saat ini</span><b>{rp(sisih + keluar)}</b></div>
+          <div className="sub" style={{ fontSize: 10 }}>{sisih + keluar === gaji ? "pas dengan rencana gaji" : `rencana gaji ${rp(gaji)}; selisih ${rp(gaji - sisih - keluar)} (dihitung dari angka sebelum diubah)`}</div>
+        </div>
+        {e && <p className="err">{e}</p>}
+        <button className="btn block">Simpan perubahan</button>
+        <div className="foot">Menambah kategori baru menyusul. Perubahan hanya berlaku ke depan; laporan periode lampau tidak berubah.</div>
+      </form>
+    </>
+  );
+}

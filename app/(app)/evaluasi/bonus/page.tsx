@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { supabaseServer } from "@/lib/supabase/server";
+import { rp, tgl } from "@/lib/format";
+import { wibTgl } from "@/lib/periode";
+
+export default async function EvalBonus() {
+  const sb = await supabaseServer();
+  const today = wibTgl(new Date());
+  const { data: p } = await sb.from("periods").select("*").lte("start_on", today).gte("end_on", today).maybeSingle();
+  if (!p) return <div className="card">Belum ada periode aktif.</div>;
+  const awal = p.start_on + "T00:00:00+07:00", akhir = p.end_on + "T23:59:59+07:00";
+  const [{ data: masuk }, { data: pakai }, { data: accs }] = await Promise.all([
+    sb.from("transactions").select("id,amount,merchant,occurred_at,account_id").eq("status", "validated").eq("direction", "masuk").eq("income_type", "bonus").gte("occurred_at", awal).lte("occurred_at", akhir),
+    sb.from("transactions").select("id,amount,merchant,occurred_at,account_id,categories(name),fund_sources!inner(kind)").eq("status", "validated").eq("direction", "keluar").eq("fund_sources.kind", "bonus").gte("occurred_at", awal).lte("occurred_at", akhir),
+    sb.from("accounts").select("id,name"),
+  ]);
+  const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
+  const total = (masuk ?? []).reduce((a, t) => a + Number(t.amount), 0);
+  const dipakai = (pakai ?? []).reduce((a, t) => a + Number(t.amount), 0);
+  const belum = Math.max(0, total - dipakai);
+
+  return (
+    <>
+      <div className="head"><div><h1>Evaluasi</h1><div className="sub">{tgl(p.start_on)} – {tgl(p.end_on)}</div></div></div>
+      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus" className="on">Bonus</Link><Link href="/aset/insight">Aset</Link></div>
+      <div className="hero"><div className="top"><span>Bonus masuk periode ini</span></div><div className="big">{rp(total)}</div>
+        <div className="track"><i style={{ width: total ? Math.min(100, (dipakai / total) * 100) + "%" : "0%" }} /></div></div>
+      <div className="card" style={{ padding: "12px 16px 6px" }}>
+        <h2 style={{ paddingBottom: 6 }}>Pemasukan bonus</h2>
+        {(masuk ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada bonus tervalidasi di periode ini. Pilih jenis "Bonus" saat memvalidasi pemasukan.</p>}
+        {(masuk ?? []).map((t) => <div key={t.id} className="trow"><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Bonus"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · masuk ke {akun.get(t.account_id)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></div>)}
+      </div>
+      <div className="card" style={{ padding: "12px 16px 6px" }}>
+        <div className="line" style={{ paddingBottom: 6 }}><h2>Dipakai, di luar budget</h2><h2>{rp(dipakai)}</h2></div>
+        {(pakai ?? []).map((t) => <div key={t.id} className="trow"><div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{(t.categories as unknown as { name: string } | null)?.name ?? "Tanpa kategori"} · {akun.get(t.account_id)} · {tgl(t.occurred_at)}</div></div><b style={{ fontSize: 12 }}>{rp(t.amount)}</b></div>)}
+      </div>
+      <div className="card warn"><div className="line"><h2>Belum dialokasikan</h2><h2>{rp(belum)}</h2></div>
+        <div className="sub">Alokasikan dengan mencatat pembelian aset, transfer ke kantong tabungan, atau menandai pengeluaran sebagai Bayar dari bonus (pilih Sumber dana: Bonus).</div></div>
+      <div className="foot">Pengeluaran bonus tidak mengurangi budget dan tidak masuk cashflow gaji, tetapi tetap tercatat di kategorinya.</div>
+    </>
+  );
+}
