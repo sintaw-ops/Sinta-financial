@@ -6,7 +6,7 @@ import { terapkanTrip } from "@/lib/budget";
 
 type Tx = {
   id: string; amount: number; category_id: string | null; account_id: string; merchant: string | null;
-  occurred_at: string; fund_sources: { kind: string } | null;
+  occurred_at: string; asset_id?: string | null; fund_sources: { kind: string } | null;
 };
 
 const wib = (d: Date | string) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
@@ -42,14 +42,14 @@ export default async function Beranda() {
       .order("effective_from", { ascending: false }).limit(1).maybeSingle(),
     sb.from("categories").select("id,name,sort").eq("kind", "pengeluaran").order("sort"),
     sb.from("transactions")
-      .select("id,amount,category_id,account_id,merchant,occurred_at,fund_sources(kind)")
+      .select("id,amount,category_id,account_id,merchant,occurred_at,asset_id,fund_sources(kind)")
       .eq("status", "validated").eq("direction", "keluar")
       .gte("occurred_at", awal).lte("occurred_at", akhir)
       .order("occurred_at", { ascending: false }),
     sb.from("transactions").select("amount,income_type,occurred_at")
       .eq("status", "validated").eq("direction", "masuk")
       .gte("occurred_at", awal).lte("occurred_at", akhir),
-    sb.from("accounts").select("id,name"),
+    sb.from("accounts").select("id,name,is_emergency_fund"),
     sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
 
@@ -86,6 +86,20 @@ export default async function Beranda() {
   ]);
   const asetMap = new Map((asetNama ?? []).map((x) => [x.id, x]));
   const totalBeli = (txAset ?? []).filter((t) => t.asset_action === "beli").reduce((x, t) => x + Number(t.amount), 0);
+
+  // ke mana uang masuk periode ini: pengeluaran, pembelian aset, tabungan dana darurat, sisa
+  const { data: pindah } = await sb.from("transactions").select("amount,account_id,counter_account_id")
+    .eq("status", "validated").eq("direction", "transfer").not("counter_account_id", "is", null)
+    .gte("occurred_at", awal).lte("occurred_at", akhir);
+  const darurat = new Set((accs ?? []).filter((a) => a.is_emergency_fund).map((a) => a.id));
+  const keDarurat = (pindah ?? []).filter((t) => darurat.has(t.counter_account_id as string) && !darurat.has(t.account_id as string)).reduce((a, t) => a + Number(t.amount), 0);
+  const keluarNyata = semua.filter((t) => !t.asset_id);
+  const totalKeluar = keluarNyata.reduce((a, t) => a + Number(t.amount), 0);
+  const perKat = new Map<string, number>();
+  keluarNyata.forEach((t) => { const k = t.category_id ? kat.get(t.category_id) ?? "Lainnya" : "Tanpa kategori"; perKat.set(k, (perKat.get(k) ?? 0) + Number(t.amount)); });
+  const rincian = [...perKat.entries()].sort((a, b) => b[1] - a[1]);
+  const sisaUang = pemasukan - totalKeluar - totalBeli - keDarurat;
+  const pctMasuk = (v: number) => (pemasukan > 0 ? Math.max(0, Math.min(100, (v / pemasukan) * 100)) : 0);
 
   const msHari = 86_400_000;
   const total = Math.round((new Date(period.end_on).getTime() - new Date(period.start_on).getTime()) / msHari) + 1;
@@ -143,6 +157,34 @@ export default async function Beranda() {
 
 
       {aset(totalAset)}
+
+      <div className="card" style={{ padding: "12px 16px 8px" }}>
+        <div className="line" style={{ paddingBottom: 6 }}><h2>Uang masuk, ke mana?</h2><span className="sub">periode ini</span></div>
+        <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>Pemasukan riil</b><b>{rp(pemasukan)}</b></div>
+        {[
+          { l: "Pengeluaran", v: totalKeluar, c: "var(--teal)" },
+          { l: "Pembelian aset", v: totalBeli, c: "#8A5A00" },
+          { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6" },
+        ].map((r) => (
+          <div key={r.l} className="crow">
+            <div className="line" style={{ fontSize: 12 }}><span>{r.l}</span><b style={{ fontWeight: 600 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
+            <div className="bar"><i style={{ width: pctMasuk(r.v) + "%", background: r.c }} /></div>
+          </div>
+        ))}
+        <div className="line" style={{ fontSize: 12, paddingTop: 8, borderTop: "1px solid var(--hair)", marginTop: 6 }}>
+          <b>{sisaUang >= 0 ? "Sisa belum dialokasikan" : "Melebihi pemasukan periode ini"}</b>
+          <b style={{ color: sisaUang >= 0 ? "var(--teal)" : "var(--red)" }}>{rp(Math.abs(sisaUang))}</b>
+        </div>
+        {sisaUang < 0 && <div className="sub" style={{ fontSize: 10 }}>Dibiayai dari saldo atau bonus periode sebelumnya.</div>}
+        <details className="opsi">
+          <summary>Rincian pengeluaran ▾</summary>
+          {rincian.length === 0 && <p className="sub" style={{ margin: "6px 0" }}>Belum ada pengeluaran.</p>}
+          {rincian.map(([n, v]) => (
+            <div key={n} className="trow"><span style={{ fontSize: 12 }}>{n}</span><b style={{ fontSize: 12 }}>{rp(v)}</b></div>
+          ))}
+        </details>
+        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Pemasukan riil tidak termasuk transfer antar rekening, pencairan aset, dan setoran patungan teman.</div>
+      </div>
 
       {(totalBudget > 0) && (
         <div className="card">
