@@ -56,7 +56,10 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
     .select("account_id,time_from,time_to,amount_min,amount_max,category_id");
 
   const token = await accessTokenFrom(conn.refresh_token);
-  const after = Math.floor(new Date(conn.since + "T00:00:00+07:00").getTime() / 1000);
+  // mulai dari sinkron terakhir dikurangi 24 jam (jaga-jaga email telat masuk), tapi tidak lebih awal dari batas awal
+  const batas = new Date(conn.since + "T00:00:00+07:00").getTime();
+  const dariTerakhir = conn.last_synced_at ? new Date(conn.last_synced_at).getTime() - 24 * 3600_000 : 0;
+  const after = Math.floor(Math.max(batas, dariTerakhir) / 1000);
   const ids = await listMessageIds(token, `${GMAIL_QUERY} after:${after}`, 150);
 
   // email yang sudah pernah diproses tidak diunduh lagi
