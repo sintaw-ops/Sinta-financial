@@ -45,6 +45,7 @@ export default async function AsetPage() {
       <div className="hero">
         <div className="top"><span>Total aset</span></div>
         <div className="big">{rp(total)}</div>
+        {aset.length > 0 && <div className="top" style={{ opacity: 0.95 }}><span>Total investasi <b>{rp(totalAset)}</b> · kas {rp(kas)}</span></div>}
         {aset.length > 0 && <div className="top" style={{ opacity: 0.9 }}><span>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({pct(totalModal ? (untung / totalModal) * 100 : 0)}) dari modal investasi</span></div>}
       </div>
 

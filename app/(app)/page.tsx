@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
-import { nilai, modal, saldoAkun, type Aset } from "@/lib/aset";
+import { nilai, saldoAkun, type Aset } from "@/lib/aset";
 
 type Tx = {
   id: string; amount: number; category_id: string | null; account_id: string; merchant: string | null;
@@ -11,16 +11,10 @@ type Tx = {
 const wib = (d: Date | string) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
-const aset = (n: number, inv: number, untung: number, persen: number) => (
-  <Link href="/aset" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)", borderRadius: 16, boxShadow: "var(--shadow)", fontWeight: 400, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 6 }}>
-    <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-      <span className="muted">Total aset <b style={{ color: "var(--ink)", fontWeight: 800 }}>{rp(n)}</b></span>
-      <span style={{ fontWeight: 700, color: "var(--teal)" }}>Lihat ›</span>
-    </span>
-    <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-      <span className="muted">Total investasi <b style={{ color: "var(--ink)", fontWeight: 800 }}>{rp(inv)}</b></span>
-      {inv > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: untung >= 0 ? "var(--teal)" : "var(--red)" }}>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({persen >= 0 ? "+" : "−"}{Math.abs(persen).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%)</span>}
-    </span>
+const aset = (n: number) => (
+  <Link href="/aset" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)", borderRadius: 16, boxShadow: "var(--shadow)", fontWeight: 400 }}>
+    <span className="muted">Total aset <b style={{ color: "var(--ink)", fontWeight: 800 }}>{rp(n)}</b></span>
+    <span style={{ fontWeight: 700, color: "var(--teal)" }}>Lihat ›</span>
   </Link>
 );
 
@@ -59,12 +53,7 @@ export default async function Beranda() {
   ]);
 
   const [{ data: asetRaw }, kasInfo] = await Promise.all([sb.from("assets").select("*"), saldoAkun(sb)]);
-  const daftarAset = (asetRaw ?? []) as Aset[];
-  const totalInvestasi = daftarAset.reduce((a, x) => a + nilai(x), 0);
-  const modalInvestasi = daftarAset.reduce((a, x) => a + modal(x), 0);
-  const untungInvestasi = totalInvestasi - modalInvestasi;
-  const persenInvestasi = modalInvestasi ? (untungInvestasi / modalInvestasi) * 100 : 0;
-  const totalAset = totalInvestasi + kasInfo.accs.reduce((a, x) => a + (kasInfo.saldo.get(x.id) ?? 0), 0);
+  const totalAset = ((asetRaw ?? []) as Aset[]).reduce((a, x) => a + nilai(x), 0) + kasInfo.accs.reduce((a, x) => a + (kasInfo.saldo.get(x.id) ?? 0), 0);
 
   const { data: lines } = version
     ? await sb.from("budget_lines").select("category_id,amount").eq("version_id", version.id).eq("kind", "pengeluaran")
@@ -141,7 +130,7 @@ export default async function Beranda() {
       </div>
 
 
-      {aset(totalAset, totalInvestasi, untungInvestasi, persenInvestasi)}
+      {aset(totalAset)}
 
       {(totalBudget > 0) && (
         <div className="card">
