@@ -186,7 +186,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
               <span className="title">{transfer ? arah(t) : t.merchant ?? (masuk ? "Transfer masuk" : "Transaksi")}</span>
               <span className={`title ${masuk ? "in" : ""}`}>{masuk ? "+" : ""}{rp(t.amount)}</span>
             </div>
-            <div className="sub">{tgl(t.occurred_at)} · {jam(t.occurred_at)} · {transfer ? (t.note ?? "Transfer antar akun") : akun.get(t.account_id)} · {SUMBER[t.source] ?? t.source}</div>
+            <div className="sub">{tgl(t.occurred_at)} · {jam(t.occurred_at)} · {transfer ? (t.note ?? "Transfer antar akun") : akun.get(t.account_id)} · {SUMBER[t.source] ?? t.source}{t.source_ref ? ` (${t.source_ref})` : ""}</div>
             {dup && (
               <div className="note-warn">
                 <b>Kemungkinan duplikat.</b> Nominal dan akun cocok dengan transaksi lain yang sudah ada.

@@ -44,6 +44,10 @@ export default async function Cek({ params }: { params: Promise<{ id: string }> 
       <span className="sub">{label}</span>
       <div className="line"><span className="title">{x.direction === "transfer" ? arah(x) : x.merchant ?? "Transaksi"}</span><span className="title">{tanda(x)}</span></div>
       <div className="sub">{tgl(x.occurred_at)} · {jam(x.occurred_at)} · {x.direction === "transfer" ? "" : akun.get(x.account_id) + " · "}{x.status === "pending" ? "Belum divalidasi" : x.status === "validated" ? "Sudah divalidasi" : "Ditolak"}</div>
+      <div className="sub" style={{ fontSize: 10 }}>
+        {x.source === "pdf" ? "Impor PDF" : x.source === "email" ? "Email bank" : x.source === "manual" ? "Input manual" : x.source}
+        {x.source_ref ? ` · ${x.source_ref}` : ""}{x.note ? ` · “${x.note}”` : ""} · tercatat {tgl(x.created_at)} {jam(x.created_at)}
+      </div>
     </div>
   );
 
