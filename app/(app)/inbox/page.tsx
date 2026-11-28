@@ -263,6 +263,9 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
               </form>
             )}
 
+            {!dup && !transfer && (
+              <details className="opsi">
+                <summary>{masuk ? "Bukan pemasukan? ▾" : "Transfer / pembelian aset ▾"}</summary>
             {!dup && masuk && (
               <form action={jadikanTransferMasuk} className="actions" style={{ marginTop: 2 }}>
                 <input type="hidden" name="id" value={t.id} />
@@ -293,6 +296,8 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                 <input name="asset_qty" inputMode="decimal" placeholder="Jumlah (gram/koin)" required className="fselect" style={{ width: 120 }} />
                 <button className="btn pill" style={{ height: 40, whiteSpace: "nowrap" }}>Jadikan aset</button>
               </form>
+            )}
+              </details>
             )}
           </div>
         );
