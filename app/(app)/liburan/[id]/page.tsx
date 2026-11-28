@@ -180,7 +180,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             <div key={m.id} className="trow">
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>{m.name}{m.is_me ? " (kamu)" : ""}</div>
-                {!m.is_me && <div className="sub" style={{ fontSize: 10 }}>ditagih {rp(tagih(m.id))}{hutang(m.id) > 0 ? ` − dibayarin ${rp(hutang(m.id))}` : ""} · sudah kembali {rp(b)}</div>}
+                {!m.is_me && <div className="sub" style={{ fontSize: 10 }}>ditagih {rp(tagih(m.id))}{hutang(m.id) > 0 ? ` − dibayarin ${rp(hutang(m.id))}` : ""} · sudah setor/kembali {rp(b)}</div>}
               </div>
               {!m.is_me && (
                 <form action={hapusAnggota} style={{ display: "flex", alignItems: "center", gap: 8 }}>
