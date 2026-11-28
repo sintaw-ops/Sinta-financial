@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
-import { KIND, nilai, modal, saldoAkun, type Aset } from "@/lib/aset";
+import { KIND, KELAS, kelasDari, nilai, modal, saldoAkun, type Aset } from "@/lib/aset";
 import { riwayatAset } from "@/lib/aset-hist";
 import { ringkas, juta, wibTgl, type Periode } from "@/lib/periode";
 
@@ -40,7 +40,7 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
   const kas = accs.reduce((a, x) => a + (saldo.get(x.id) ?? 0), 0);
   const total = nilaiAset + kas;
   const target = (st?.target_allocation ?? {}) as Record<string, number>;
-  const kelasNilai = Object.keys(KIND).map((k) => ({ k, n: aset.filter((a) => a.kind === k).reduce((s, a) => s + nilai(a), 0) }));
+  const kelasNilai = KELAS.map(([k, label]) => ({ k, label, n: k === "kas" ? kas : aset.filter((a) => kelasDari(a.kind) === k).reduce((s, a) => s + nilai(a), 0) }));
   const sumAset = kelasNilai.reduce((s, x) => s + x.n, 0) || 1;
   const adaTarget = Object.values(target).some((v) => Number(v) > 0);
   const geser = kelasNilai.map((x) => ({ ...x, real: (x.n / sumAset) * 100, tgt: Number(target[x.k] ?? 0) })).filter((x) => x.tgt > 0 || x.n > 0).sort((a, b) => Math.abs(b.real - b.tgt) - Math.abs(a.real - a.tgt));
@@ -110,7 +110,7 @@ export default async function EvaluasiAset({ searchParams }: { searchParams: Pro
         <div className="line" style={{ fontSize: 12 }}><b>Pencairan</b><span className="sub">{t.cair ? rp(t.cair) : "Tidak ada"}</span></div>
         <div className="line" style={{ fontSize: 12 }}><b>Komposisi vs target</b>
           <span style={{ color: adaTarget && terjauh && Math.abs(terjauh.real - terjauh.tgt) >= 5 ? "var(--red)" : "var(--muted)", textAlign: "right" }}>
-            {!adaTarget ? <Link href="/aset/target" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target</Link> : terjauh ? `${KIND[terjauh.k]} ${Math.round(terjauh.real)}% (target ${Math.round(terjauh.tgt)}%)` : "-"}
+            {!adaTarget ? <Link href="/aset/target" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target</Link> : terjauh ? `${terjauh.label} ${Math.round(terjauh.real)}% (target ${Math.round(terjauh.tgt)}%)` : "-"}
           </span></div>
         <div className="line" style={{ fontSize: 12 }}><b>Ketahanan</b><span className="sub">{bulanan ? (likuid / bulanan).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " bulan pengeluaran" : "-"}</span></div>
         <div className="line" style={{ fontSize: 12 }}><b>Dana darurat</b><span className="sub">{tDarurat ? Math.round((darurat / tDarurat) * 100) + "% dari target" : <Link href="/aset/dana-darurat" style={{ color: "var(--teal)", fontWeight: 700 }}>Atur target</Link>}</span></div>

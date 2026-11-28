@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const KIND: Record<string, string> = { emas_fisik: "Emas fisik", emas_digital: "Emas digital", saham: "Saham", crypto: "Crypto" };
+/** Kelas untuk target komposisi (sesuai target_allocation: emas, saham, crypto, kas). */
+export const KELAS: [string, string][] = [["emas", "Emas"], ["saham", "Saham"], ["crypto", "Crypto"], ["kas", "Kas"]];
+export const kelasDari = (kind: string) => (kind === "emas_fisik" || kind === "emas_digital" ? "emas" : kind);
+
 export const SATUAN: Record<string, string> = { emas_fisik: "gram", emas_digital: "gram", saham: "lembar", crypto: "koin" };
 
 export type Aset = {

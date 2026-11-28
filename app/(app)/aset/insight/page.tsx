@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp } from "@/lib/format";
-import { KIND, nilai, modal, saldoAkun, type Aset } from "@/lib/aset";
+import { KIND, KELAS, kelasDari, nilai, modal, saldoAkun, type Aset } from "@/lib/aset";
 import { ringkas, juta, wibTgl, type Periode } from "@/lib/periode";
 
 const pct = (n: number) => (n >= 0 ? "+" : "−") + Math.abs(n).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + "%";
@@ -33,7 +33,10 @@ export default async function Insight() {
   const top = [...platform.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   const target = (st?.target_allocation ?? {}) as Record<string, number>;
-  const sumAset = kelas.reduce((s, x) => s + x.n, 0) || 1;
+  const nilaiKelas = new Map<string, number>(KELAS.map(([k]) => [k, 0]));
+  aset.forEach((a) => nilaiKelas.set(kelasDari(a.kind), (nilaiKelas.get(kelasDari(a.kind)) ?? 0) + nilai(a)));
+  nilaiKelas.set("kas", kas);
+  const sumAset = [...nilaiKelas.values()].reduce((s, v) => s + v, 0) || 1;
   const adaTarget = Object.values(target).some((v) => Number(v) > 0);
 
   return (
@@ -43,8 +46,9 @@ export default async function Insight() {
 
       <div className="card">
         <h2>Asal pertumbuhan aset</h2>
-        <div className="line"><span className="sub">Dari setoran (modal)</span><b>{rp(modalAset)}{nilaiAset ? ` · ${Math.round((modalAset / nilaiAset) * 100)}%` : ""}</b></div>
-        <div className="line"><span className="sub">Dari kenaikan harga</span><b style={{ color: untung >= 0 ? "var(--teal)" : "var(--red)" }}>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))}</b></div>
+        <div className="line"><span className="sub">Modal (setoran)</span><b>{rp(modalAset)}</b></div>
+        <div className="line"><span className="sub">Kenaikan/penurunan harga</span><b style={{ color: untung >= 0 ? "var(--teal)" : "var(--red)" }}>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))}</b></div>
+        <div className="line"><span className="sub">Nilai investasi sekarang</span><b>{rp(nilaiAset)}</b></div>
       </div>
 
       <div className="card" style={{ padding: "12px 16px 6px" }}>
@@ -52,7 +56,7 @@ export default async function Insight() {
         {kelas.sort((a, b) => (b.n - b.m) / (b.m || 1) - (a.n - a.m) / (a.m || 1)).map((x) => (
           <div key={x.k} className="trow">
             <span style={{ fontSize: 12, fontWeight: 600 }}>{KIND[x.k]}</span>
-            <b style={{ fontSize: 12, color: x.n >= x.m ? "var(--teal)" : "var(--red)" }}>{pct(x.m ? ((x.n - x.m) / x.m) * 100 : 0)} · {x.n >= x.m ? "+" : "−"}{juta(x.n - x.m)}</b>
+            <b style={{ fontSize: 12, color: x.n >= x.m ? "var(--teal)" : "var(--red)" }}>{pct(x.m ? ((x.n - x.m) / x.m) * 100 : 0)} · {x.n >= x.m ? "+" : "−"}{juta(Math.abs(x.n - x.m))}</b>
           </div>
         ))}
       </div>
@@ -66,8 +70,8 @@ export default async function Insight() {
 
       <div className="card">
         <div className="line"><h2>Komposisi vs target</h2><Link href="/aset/target" className="btn link">{adaTarget ? "Ubah target" : "Atur target"}</Link></div>
-        {kelas.map((x) => { const real = Math.round((x.n / sumAset) * 100); const tg = Number(target[x.k] ?? 0); return (
-          <div key={x.k} className="line" style={{ fontSize: 12 }}><span>{KIND[x.k]}</span><b style={{ color: adaTarget && Math.abs(real - tg) >= 5 ? "var(--red)" : "inherit" }}>{real}%{adaTarget ? ` · target ${tg}%` : ""}</b></div>
+        {KELAS.map(([k, label]) => { const real = Math.round(((nilaiKelas.get(k) ?? 0) / sumAset) * 100); const tg = Number(target[k] ?? 0); return (
+          <div key={k} className="line" style={{ fontSize: 12 }}><span>{label}</span><b style={{ color: adaTarget && Math.abs(real - tg) >= 5 ? "var(--red)" : "inherit" }}>{real}%{adaTarget ? ` · target ${tg}%` : ""}</b></div>
         ); })}
         {!adaTarget && <div className="sub" style={{ fontSize: 10 }}>Belum ada target. Atur supaya selisihnya terlihat di sini dan di Evaluasi.</div>}
       </div>
