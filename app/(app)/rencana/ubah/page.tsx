@@ -31,6 +31,20 @@ async function simpan(formData: FormData) {
   const { data: ver } = await sb.from("budget_versions").select("id").lte("effective_from", p.start_on).order("effective_from", { ascending: false }).limit(1).single();
   const { data: lama } = await sb.from("budget_lines").select("*").eq("version_id", ver!.id).order("sort");
   const asal = (lama ?? []) as Line[];
+  // ganti nama: kategori diubah di tabel kategori (berlaku ke riwayat juga), baris non-kategori lewat label versi baru
+  for (const l of asal) {
+    const n = ((formData.get("n_" + l.id) as string) || "").trim();
+    if (n && l.category_id) {
+      const { data: kat } = await sb.from("categories").select("name").eq("id", l.category_id).maybeSingle();
+      if (kat && kat.name !== n) {
+        const { data: dobel } = await sb.from("categories").select("id").ilike("name", n).neq("id", l.category_id).maybeSingle();
+        if (dobel) redirect("/rencana/ubah?e=" + encodeURIComponent(`Nama "${n}" sudah dipakai kategori lain.`));
+        const r = await sb.from("categories").update({ name: n }).eq("id", l.category_id);
+        if (r.error) redirect("/rencana/ubah?e=" + encodeURIComponent(r.error.message));
+      }
+      l.label = n;
+    } else if (n) l.label = n;
+  }
   const baru = asal.map(({ id, ...l }) => ({ ...l, amount: Number(String(formData.get("l_" + id)).replace(/\D/g, "")) || 0 }));
   const namaBaru = ((formData.get("kat_nama") as string) || "").trim();
   if (namaBaru) {
@@ -95,7 +109,10 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
             <h2>{judul}</h2>
             {L.filter((l) => l.kind === k).map((l) => (
               <label key={l.id} className="trow" style={{ gap: 10 }}>
-                <span style={{ fontSize: 12 }}>{(l.category_id && nama.get(l.category_id)) || l.label}{l.is_periodic && <span className="sub"> · dana berkala</span>}{l.ends_on && <span className="sub"> · berakhir {tgl(l.ends_on)}</span>}</span>
+                <span style={{ fontSize: 12, flex: 1 }}>
+                  <input name={"n_" + l.id} type="text" defaultValue={(l.category_id && nama.get(l.category_id)) || l.label} aria-label="Nama" style={{ width: "100%", fontSize: 12 }} />
+                  {(l.is_periodic || l.ends_on) && <span className="sub" style={{ fontSize: 10 }}>{l.is_periodic && "dana berkala"}{l.is_periodic && l.ends_on && " · "}{l.ends_on && `berakhir ${tgl(l.ends_on)}`}</span>}
+                </span>
                 <input name={"l_" + l.id} type="text" inputMode="numeric" defaultValue={Math.round(l.amount)} style={{ width: 130, textAlign: "right" }} />
               </label>
             ))}
@@ -107,7 +124,7 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
             <label>Nama kategori<input name="kat_nama" type="text" placeholder="mis. Hobi" /></label>
             <label>Budget (Rp)<input name="kat_jumlah" type="text" inputMode="numeric" placeholder="0" /></label>
           </div>
-          <div className="sub" style={{ fontSize: 10 }}>Kosongkan kalau tidak menambah. Kategori langsung muncul di Tambah dan Inbox.</div>
+          <div className="sub" style={{ fontSize: 10 }}>Kosongkan kalau tidak menambah. Kategori langsung muncul di Tambah dan Inbox. Nama di atas juga bisa diubah; nama kategori berlaku untuk seluruh riwayat.</div>
         </div>
         <label className="fgroup"><span className="flabel">Alasan perubahan (opsional, tersimpan di riwayat)</span><input name="alasan" type="text" /></label>
         <div className="card">
