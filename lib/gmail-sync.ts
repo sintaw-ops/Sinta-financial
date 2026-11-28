@@ -19,6 +19,28 @@ const ACCOUNT_NAME: Record<string, string> = {
 
 const DAY = 86_400_000;
 
+type Rule = {
+  account_id: string | null; time_from: string | null; time_to: string | null;
+  amount_min: number | null; amount_max: number | null; category_id: string | null;
+};
+
+// Email kartu debit tanpa merchant: sarankan kategori dari kebiasaan (jam, akun).
+// Hanya saran; kamu tetap memilih saat validasi. Tanpa batas jumlah di aturan,
+// jumlah di atas Rp100.000 tidak diberi saran.
+function saranKategori(rules: Rule[], accountId: string, p: Parsed): string | null {
+  const hm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" })
+    .format(new Date(p.occurredAt)); // "HH:MM"
+  for (const r of rules) {
+    if (!r.category_id || (r.account_id && r.account_id !== accountId)) continue;
+    if (r.time_from && hm < r.time_from.slice(0, 5)) continue;
+    if (r.time_to && hm > r.time_to.slice(0, 5)) continue;
+    if (r.amount_min != null && p.amount < Number(r.amount_min)) continue;
+    if (r.amount_max != null ? p.amount > Number(r.amount_max) : p.amount > 100_000) continue;
+    return r.category_id;
+  }
+  return null;
+}
+
 export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
   const { data: u } = await sb.auth.getUser();
   if (!u.user) throw new Error("Belum login.");
@@ -28,6 +50,10 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
 
   const { data: accs } = await sb.from("accounts").select("id,name");
   const accId = new Map((accs ?? []).map((a) => [a.name, a.id as string]));
+
+  const { data: rules } = await sb
+    .from("merchant_rules")
+    .select("account_id,time_from,time_to,amount_min,amount_max,category_id");
 
   const token = await accessTokenFrom(conn.refresh_token);
   const after = Math.floor(new Date(conn.since + "T00:00:00+07:00").getTime() / 1000);
@@ -45,7 +71,7 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
     if (seenSet.has(id)) { res.sudahAda++; continue; }
     const msg = await fetchMessage(token, id);
     let p: Parsed | null = null;
-    for (const t of msg.texts) { p = parseEmail(t); if (p) break; }
+    for (const t of msg.texts) { p = parseEmail(t, { internalDate: msg.internalDate, messageId: id }); if (p) break; }
     if (!p) { res.tidakDikenali.push(msg.subject || id); continue; }
 
     const account_id = accId.get(ACCOUNT_NAME[p.bank]);
@@ -67,6 +93,7 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
         source: "email",
         source_ref: id,
         dedupe_key: p.dedupeKey,
+        suggested_category_id: p.saranJam ? saranKategori(rules ?? [], account_id, p) : null,
       })
       .select("id")
       .single();

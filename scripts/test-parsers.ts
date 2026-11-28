@@ -124,6 +124,30 @@ ok("Jenius kartu kredit", () => {
   assert.equal(p.occurredAt, "2026-11-27T09:53:22+07:00");
 });
 
+ok("Jago kartu debit (tanpa merchant, waktu dari email)", () => {
+  const txt = "Halo Sinta Wulandari, Kamu telah melakukan transaksi sebesar Rp8.000 menggunakan kartu debit Jago. Kamu bisa melihat riwayat transaksi di Rincian Kantong";
+  const when = Date.parse("2026-11-26T08:12:00+07:00");
+  const p = parseEmail(txt, { internalDate: when, messageId: "abc123" })!;
+  assert.equal(p.amount, 8000);
+  assert.equal(p.merchant, null);
+  assert.equal(p.saranJam, true);
+  assert.equal(p.dedupeKey, "jagod:abc123");
+  assert.equal(new Date(p.occurredAt).getTime(), when);
+  assert.equal(parseEmail(txt), null); // tanpa konteks email: tidak ditebak
+});
+
+ok("Jago via Mitra GoPay", () => {
+  const txt = `Halo Sinta Wulandari, Terima kasih! Kamu baru saja melakukan transaksi melalui Mitra Jago, berikut rinciannya:
+    Ringkasan transaksi Sumber dana: MA • 100000000001 Mitra Jago: GoPay Jumlah: Rp43.834
+    Tanggal transaksi: 19 November 2026 09:02 WIB Cek detail riwayat transaksi di aplikasi Jago`;
+  const p = parseEmail(txt)!;
+  assert.equal(p.bank, "jago");
+  assert.equal(p.amount, 43834);
+  assert.equal(p.merchant, "GoPay");
+  assert.equal(p.occurredAt, "2026-11-19T09:02:00+07:00");
+  assert.equal(p.saranJam, true);
+});
+
 ok("dedupe key stabil untuk email yang sama", () => {
   assert.equal(parseEmail(jenius)!.dedupeKey, parseEmail(jenius)!.dedupeKey);
 });

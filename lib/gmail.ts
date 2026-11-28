@@ -8,6 +8,8 @@ export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 // Hanya email dari pengirim/jenis yang parsernya sudah ada yang diambil.
 export const GMAIL_QUERY =
   '{(from:noreply@jago.com subject:"telah melakukan transfer") ' +
+  '(from:noreply@jago.com "menggunakan kartu debit") ' +
+  '(from:noreply@jago.com "melalui Mitra Jago") ' +
   "from:noreply.care@banksinarmas.com " +
   "from:transaction@banksinarmas.com " +
   'subject:"Credit Card Transaction Notification"}';

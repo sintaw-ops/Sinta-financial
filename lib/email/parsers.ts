@@ -12,7 +12,10 @@ export type Parsed = {
   note: string | null;
   dedupeKey: string;
   counterBank?: BankKey | "jenius" | null; // untuk transfer antar akun sendiri
+  saranJam?: boolean; // saran kategori dari aturan jam (GoPay/Grab, kartu debit tanpa merchant)
 };
+
+export type Ctx = { internalDate?: number; messageId?: string };
 
 const OWN_NAME = (process.env.OWN_NAME ?? "SINTA WULANDARI").toUpperCase();
 
@@ -152,7 +155,47 @@ function jeniusCc(t: string): Parsed | null {
   };
 }
 
-export function parseEmail(rawText: string): Parsed | null {
+/** Jago "transaksi melalui Mitra Jago" (mis. GoPay). Memuat mitra, jumlah, dan jam. */
+function jagoMitra(t: string): Parsed | null {
+  const m = t.match(
+    /transaksi melalui Mitra Jago.*?Sumber dana:?\s*(.+?)\s*•\s*(\d+)\s+Mitra Jago:?\s*(.+?)\s+Jumlah:?\s*Rp\s?([\d.]+)\s+Tanggal transaksi:?\s*(\d{1,2})\s+(\w+)\s+(\d{4})\s+(\d{2}):(\d{2})/i
+  );
+  if (!m) return null;
+  const iso = wib(m[5], m[6], m[7], m[8], m[9]);
+  const amount = rpID(m[4]);
+  if (!iso || !(amount > 0)) return null;
+  return {
+    bank: "jago",
+    direction: "keluar",
+    amount,
+    occurredAt: iso,
+    merchant: m[3].trim(),
+    note: `kantong ${m[1].trim()} · via mitra ${m[3].trim()}`,
+    dedupeKey: "jagom:" + hash(m[2], m[3], amount, iso),
+    saranJam: true,
+  };
+}
+
+/** Jago "Kamu telah melakukan transaksi sebesar RpX menggunakan kartu debit Jago".
+ *  Email ini hanya memuat jumlah: waktu diambil dari saat email diterima. */
+function jagoDebit(t: string, ctx?: Ctx): Parsed | null {
+  const m = t.match(/Kamu telah melakukan transaksi sebesar\s+Rp\s?([\d.]+)\s+menggunakan kartu debit Jago/i);
+  if (!m || !ctx?.internalDate || !ctx.messageId) return null;
+  const amount = rpID(m[1]);
+  if (!(amount > 0)) return null;
+  return {
+    bank: "jago",
+    direction: "keluar",
+    amount,
+    occurredAt: new Date(ctx.internalDate).toISOString(),
+    merchant: null,
+    note: "kartu debit",
+    dedupeKey: "jagod:" + ctx.messageId,
+    saranJam: true,
+  };
+}
+
+export function parseEmail(rawText: string, ctx?: Ctx): Parsed | null {
   const t = collapse(rawText);
-  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jeniusCc(t);
+  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusCc(t);
 }
