@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN } from "@/lib/format";
+import { muatTripOpsi, parseTripPos } from "@/lib/trip";
+import { TripSelect } from "../../trip-select";
 
 async function simpan(formData: FormData) {
   "use server";
@@ -31,6 +33,7 @@ async function simpan(formData: FormData) {
     category_id: kategori, income_type: jenis,
     fund_source_id: direction === "keluar" ? ((formData.get("fund_source_id") as string) || null) : null,
   };
+  if (formData.has("trip_pos")) Object.assign(upd, direction === "keluar" ? await parseTripPos(sb, formData.get("trip_pos")) : { trip_id: null, trip_item_id: null });
   if (aksi === "validasi") { upd.status = "validated"; upd.validated_at = new Date().toISOString(); }
   let q = sb.from("transactions").update(upd).eq("id", id);
   if (aksi === "validasi") q = q.or("duplicate_state.is.null,duplicate_state.neq.kandidat");
@@ -54,10 +57,11 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
   const sb = await supabaseServer();
   const { data: t } = await sb.from("transactions").select("*").eq("id", id).maybeSingle();
   if (!t) notFound();
-  const [{ data: accs }, { data: cats }, { data: sumber }] = await Promise.all([
+  const [{ data: accs }, { data: cats }, { data: sumber }, tripOpsi] = await Promise.all([
     sb.from("accounts").select("id,name").order("sort"),
     sb.from("categories").select("id,name").eq("kind", "pengeluaran").order("sort"),
     sb.from("fund_sources").select("id,label").neq("kind", "gaji"),
+    muatTripOpsi(sb),
   ]);
   const waktu = new Date(t.occurred_at).toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" }).slice(0, 16).replace(" ", "T");
   const kunci = t.duplicate_state === "kandidat";
@@ -110,6 +114,12 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
             ))}
           </div>
           <div className="sub" style={{ fontSize: 10 }}>Selain Gaji, pengeluaran tidak mengurangi budget bulanan dan tercatat sebagai pemakaian dana itu.</div></div>
+
+        {tripOpsi.length > 0 && (
+          <div className="fgroup"><div className="flabel">Trip liburan (opsional)</div>
+            <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} style={{ width: "100%" }} />
+            <div className="sub" style={{ fontSize: 10 }}>Hubungkan ke pos trip agar masuk realisasi. Pakai kategori Liburan agar tercatat di halaman Liburan.</div></div>
+        )}
 
         <label className="fgroup"><span className="flabel">Catatan</span><input name="note" type="text" defaultValue={t.note ?? ""} /></label>
         {e && <p className="err">{e}</p>}

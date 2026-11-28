@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
 import { syncGmail } from "@/lib/gmail-sync";
+import { muatTripOpsi, parseTripPos } from "@/lib/trip";
+import { TripSelect } from "../trip-select";
 
 export const maxDuration = 60;
 
@@ -32,9 +34,10 @@ async function validasi(formData: FormData) {
   const category_id = (formData.get("category_id") as string) || null;
   const income_type = (formData.get("income_type") as string) || null;
   const sumber = formData.has("fund_source_id") ? { fund_source_id: (formData.get("fund_source_id") as string) || null } : {};
+  const tripCols = formData.has("trip_pos") ? await parseTripPos(sb, formData.get("trip_pos")) : {};
   const { data, error } = await sb
     .from("transactions")
-    .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type, ...sumber })
+    .update({ status: "validated", validated_at: new Date().toISOString(), category_id, income_type, ...sumber, ...tripCols })
     .eq("id", id)
     .or("duplicate_state.is.null,duplicate_state.neq.kandidat") // kandidat duplikat harus dicek dulu (NULL harus ikut lolos)
     .select("id");
@@ -85,12 +88,13 @@ const jam = (iso: string) =>
 export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string; akun?: string }> }) {
   const { sync, akun: filter } = await searchParams;
   const sb = await supabaseServer();
-  const [{ data: semua }, { data: cats }, { data: accs }, { data: conn }, { data: sumberDana }] = await Promise.all([
+  const [{ data: semua }, { data: cats }, { data: accs }, { data: conn }, { data: sumberDana }, tripOpsi] = await Promise.all([
     sb.from("transactions").select("*").eq("status", "pending").order("occurred_at", { ascending: false }),
     sb.from("categories").select("id,name").eq("kind", "pengeluaran").order("sort"),
     sb.from("accounts").select("id,name").order("sort"),
     sb.from("gmail_connections").select("email,last_synced_at").maybeSingle(),
     sb.from("fund_sources").select("id,label,kind").neq("kind", "gaji").order("created_at", { ascending: false }),
+    muatTripOpsi(sb),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
   const rows = (semua ?? []).filter((t) => !filter || akun.get(t.account_id) === filter || (t.counter_account_id && akun.get(t.counter_account_id) === filter));
@@ -176,6 +180,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                       <option value="" disabled>Pilih kategori…</option>
                       {(cats ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
+                    <TripSelect trips={tripOpsi} trip_id={t.trip_id} trip_item_id={t.trip_item_id} />
                     {(sumberDana ?? []).length > 0 && (
                       <select name="fund_source_id" defaultValue={t.fund_source_id ?? ""} aria-label="Sumber dana" className="fselect" style={{ width: "auto" }}>
                         <option value="">Dari gaji</option>

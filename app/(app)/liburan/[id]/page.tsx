@@ -1,0 +1,118 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { supabaseServer } from "@/lib/supabase/server";
+import { rp, tgl } from "@/lib/format";
+import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip } from "../actions";
+
+type Tx = { id: string; amount: number; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
+
+export default async function TripDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string }> }) {
+  const { id } = await params;
+  const { e } = await searchParams;
+  const sb = await supabaseServer();
+  const { data: trip } = await sb.from("trips").select("*").eq("id", id).maybeSingle();
+  if (!trip) notFound();
+  const [{ data: items }, { data: txs }] = await Promise.all([
+    sb.from("trip_items").select("id,label,est_amount").eq("trip_id", id).order("sort").order("created_at"),
+    sb.from("transactions").select("id,amount,merchant,occurred_at,trip_item_id,fund_sources(label)")
+      .eq("trip_id", id).eq("status", "validated").eq("direction", "keluar").order("occurred_at", { ascending: false }),
+  ]);
+  const rows = (txs ?? []) as unknown as Tx[];
+  const real = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + Number(t.amount), 0);
+  const est = (items ?? []).reduce((a, i) => a + Number(i.est_amount), 0);
+  const realTotal = rows.reduce((a, t) => a + Number(t.amount), 0);
+  const tanpaPos = real(null);
+  const selisih = est - realTotal;
+  const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on ? " – " + tgl(trip.end_on) : ""}` : "Tanggal belum diisi";
+
+  return (
+    <>
+      <div className="head"><div><h1>{trip.name}</h1><div className="sub">{periode}</div></div><Link href="/liburan" className="btn link">Kembali</Link></div>
+      {e && <p className="err">{e}</p>}
+
+      <div className="hero">
+        <div className="top"><span>Realisasi / Estimasi</span></div>
+        <div className="big">{rp(realTotal)}</div>
+        <div className="sub" style={{ color: "inherit", opacity: 0.85 }}>
+          Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
+        </div>
+      </div>
+
+      <div className="card" style={{ padding: "12px 16px 6px" }}>
+        <h2 style={{ paddingBottom: 6 }}>Pos pengeluaran</h2>
+        {(items ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada pos. Tambahkan di bawah, mis. Tiket pesawat, Hotel, Makan, Transport.</p>}
+        {(items ?? []).map((i) => {
+          const r = real(i.id);
+          const pct = Number(i.est_amount) > 0 ? Math.min(100, Math.round((r / Number(i.est_amount)) * 100)) : 0;
+          const lebih = Number(i.est_amount) > 0 && r > Number(i.est_amount);
+          const list = rows.filter((t) => t.trip_item_id === i.id);
+          return (
+            <details key={i.id} style={{ borderTop: "1px solid var(--hair)", padding: "8px 0" }}>
+              <summary style={{ cursor: "pointer", listStyle: "none" }}>
+                <div className="trow" style={{ border: 0, padding: 0 }}>
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>{i.label}</span>
+                  <b style={{ fontSize: 12, color: lebih ? "var(--red, #c0392b)" : undefined }}>{rp(r)} <span className="sub" style={{ fontWeight: 400 }}>/ {rp(i.est_amount)}</span></b>
+                </div>
+                <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, marginTop: 5 }}>
+                  <div style={{ width: `${pct}%`, height: 5, borderRadius: 3, background: lebih ? "var(--red, #c0392b)" : "var(--green, #2e8b57)" }} />
+                </div>
+              </summary>
+              <div style={{ marginTop: 8 }}>
+                {list.map((t) => (
+                  <Link key={t.id} href={`/transaksi/${t.id}`} className="trow">
+                    <div><div style={{ fontSize: 12 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)}{t.fund_sources ? ` · ${t.fund_sources.label}` : ""}</div></div>
+                    <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
+                  </Link>
+                ))}
+                {list.length === 0 && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
+                <form action={ubahPos} style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <input type="hidden" name="id" value={i.id} /><input type="hidden" name="trip_id" value={id} />
+                  <input name="label" defaultValue={i.label} className="fselect" style={{ flex: 1 }} aria-label="Nama pos" />
+                  <input name="est_amount" inputMode="numeric" defaultValue={Math.round(Number(i.est_amount))} className="fselect" style={{ width: 110 }} aria-label="Estimasi (Rp)" />
+                  <button className="btn outline">Simpan</button>
+                  <button className="btn link" formAction={hapusPos} formNoValidate>Hapus</button>
+                </form>
+              </div>
+            </details>
+          );
+        })}
+        {tanpaPos > 0 && (
+          <div className="trow"><span style={{ fontSize: 12, fontWeight: 600 }}>Belum masuk pos</span><b style={{ fontSize: 12 }}>{rp(tanpaPos)}</b></div>
+        )}
+        <form action={tambahPos} style={{ display: "flex", gap: 6, padding: "10px 0 8px", borderTop: "1px solid var(--hair)" }}>
+          <input type="hidden" name="trip_id" value={id} />
+          <input name="label" placeholder="Pos baru (mis. Hotel)" className="fselect" style={{ flex: 1 }} required />
+          <input name="est_amount" inputMode="numeric" placeholder="Estimasi Rp" className="fselect" style={{ width: 110 }} />
+          <button className="btn">Tambah</button>
+        </form>
+      </div>
+
+      {tanpaPos > 0 && (
+        <div className="card" style={{ padding: "12px 16px 6px" }}>
+          <h2 style={{ paddingBottom: 6 }}>Transaksi belum masuk pos</h2>
+          {rows.filter((t) => !t.trip_item_id).map((t) => (
+            <Link key={t.id} href={`/transaksi/${t.id}`} className="trow">
+              <div><div style={{ fontSize: 12 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · ketuk untuk pilih pos</div></div>
+              <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Ubah trip</h2>
+        <form action={ubahTrip} className="fgroup" style={{ gap: 8, marginTop: 8 }}>
+          <input type="hidden" name="id" value={id} />
+          <input name="name" defaultValue={trip.name} className="fselect" aria-label="Nama trip" />
+          <div className="fgrid">
+            <label>Mulai<input name="start_on" type="date" defaultValue={trip.start_on ?? ""} /></label>
+            <label>Selesai<input name="end_on" type="date" defaultValue={trip.end_on ?? ""} /></label>
+          </div>
+          <button className="btn outline">Simpan</button>
+          <button className="btn link" formAction={hapusTrip} formNoValidate>Hapus trip (transaksi tetap ada)</button>
+        </form>
+      </div>
+      <div className="foot">Realisasi diambil dari transaksi tervalidasi yang dihubungkan ke trip ini di Inbox atau Edit transaksi.</div>
+    </>
+  );
+}

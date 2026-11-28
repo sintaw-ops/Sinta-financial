@@ -1,0 +1,61 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { supabaseServer } from "@/lib/supabase/server";
+
+const angka = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/\D/g, "")) || 0;
+
+export async function buatTrip(fd: FormData) {
+  const sb = await supabaseServer();
+  const name = String(fd.get("name") ?? "").trim();
+  if (!name) redirect("/liburan?e=" + encodeURIComponent("Nama trip wajib diisi."));
+  const { data, error } = await sb.from("trips").insert({
+    name, start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null,
+  }).select("id").single();
+  if (error || !data) redirect("/liburan?e=" + encodeURIComponent(error?.message ?? "Gagal membuat trip."));
+  revalidatePath("/liburan");
+  redirect(`/liburan/${data.id}`);
+}
+
+export async function tambahPos(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  const label = String(fd.get("label") ?? "").trim();
+  if (!label) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent("Nama pos wajib diisi."));
+  const { count } = await sb.from("trip_items").select("id", { count: "exact", head: true }).eq("trip_id", trip_id);
+  const { error } = await sb.from("trip_items").insert({ trip_id, label, est_amount: angka(fd.get("est_amount")), sort: count ?? 0 });
+  if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
+  revalidatePath(`/liburan/${trip_id}`);
+  redirect(`/liburan/${trip_id}`);
+}
+
+export async function ubahPos(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  const label = String(fd.get("label") ?? "").trim();
+  await sb.from("trip_items").update({ ...(label ? { label } : {}), est_amount: angka(fd.get("est_amount")) }).eq("id", String(fd.get("id")));
+  revalidatePath(`/liburan/${trip_id}`);
+}
+
+export async function hapusPos(fd: FormData) {
+  const sb = await supabaseServer();
+  const trip_id = String(fd.get("trip_id"));
+  await sb.from("trip_items").delete().eq("id", String(fd.get("id")));
+  revalidatePath(`/liburan/${trip_id}`);
+}
+
+export async function ubahTrip(fd: FormData) {
+  const sb = await supabaseServer();
+  const id = String(fd.get("id"));
+  const name = String(fd.get("name") ?? "").trim();
+  await sb.from("trips").update({ ...(name ? { name } : {}), start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null }).eq("id", id);
+  revalidatePath(`/liburan/${id}`);
+  revalidatePath("/liburan");
+}
+
+export async function hapusTrip(fd: FormData) {
+  const sb = await supabaseServer();
+  await sb.from("trips").delete().eq("id", String(fd.get("id")));
+  revalidatePath("/liburan");
+  redirect("/liburan");
+}
