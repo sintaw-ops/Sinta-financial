@@ -45,8 +45,14 @@ export default async function AsetPage() {
       <div className="hero">
         <div className="top"><span>Total aset</span></div>
         <div className="big">{rp(total)}</div>
-        {aset.length > 0 && <div className="top" style={{ opacity: 0.95 }}><span>Total investasi <b>{rp(totalAset)}</b> · kas {rp(kas)}</span></div>}
-        {aset.length > 0 && <div className="top" style={{ opacity: 0.9 }}><span>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({pct(totalModal ? (untung / totalModal) * 100 : 0)}) dari modal investasi</span></div>}
+        {aset.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8, fontSize: 12, opacity: 0.95 }}>
+            <div className="top"><span>Modal investasi</span><b>{rp(totalModal)}</b></div>
+            <div className="top"><span>Nilai investasi sekarang</span><b>{rp(totalAset)}</b></div>
+            <div className="top"><span>Untung / rugi</span><b>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({pct(totalModal ? (untung / totalModal) * 100 : 0)})</b></div>
+            <div className="top" style={{ opacity: 0.8 }}><span>Kas di rekening</span><span>{rp(kas)}</span></div>
+          </div>
+        )}
       </div>
 
       <Link href="/aset/insight" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Insight aset</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Lihat ›</span></Link>
