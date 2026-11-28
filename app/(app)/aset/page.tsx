@@ -50,7 +50,7 @@ export default async function AsetPage() {
             <div className="top"><span>Modal investasi</span><b>{rp(totalModal)}</b></div>
             <div className="top"><span>Nilai investasi sekarang</span><b>{rp(totalAset)}</b></div>
             <div className="top"><span>Untung / rugi</span><b>{untung >= 0 ? "+" : "−"}{rp(Math.abs(untung))} ({pct(totalModal ? (untung / totalModal) * 100 : 0)})</b></div>
-            <div className="top" style={{ opacity: 0.8 }}><span>Kas di rekening</span><span>{rp(kas)}</span></div>
+            <Link href="/aset/saldo" className="top" style={{ opacity: 0.9, color: "inherit" }}><span>Kas di rekening ›</span><span>{rp(kas)}</span></Link>
           </div>
         )}
       </div>
@@ -93,7 +93,7 @@ export default async function AsetPage() {
           </div>
         ))}
         <div className="crow">
-          <div className="line"><b style={{ fontSize: 12.5 }}>Kas di rekening</b><b style={{ fontSize: 12.5 }}>{rp(kas)}</b></div>
+          <div className="line"><Link href="/aset/saldo" style={{ fontSize: 12.5, fontWeight: 700 }}>Kas di rekening ›</Link><b style={{ fontSize: 12.5 }}>{rp(kas)}</b></div>
           <div className="sub" style={{ fontSize: 10 }}>{accs.map((a) => `${a.name} ${rp(saldo.get(a.id) ?? 0)}`).join(" · ")} · otomatis dari transaksi tervalidasi</div>
         </div>
       </div>
