@@ -23,7 +23,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const realTotal = rows.reduce((a, t) => a + Number(t.amount), 0);
   const tanpaPos = real(null);
   const selisih = est - realTotal;
-  const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on ? " – " + tgl(trip.end_on) : ""}` : "Tanggal belum diisi";
+  const hari = trip.start_on && trip.end_on ? Math.round((new Date(trip.end_on).getTime() - new Date(trip.start_on).getTime()) / 86_400_000) + 1 : 0;
+  const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on && trip.end_on !== trip.start_on ? " – " + tgl(trip.end_on) : ""}${hari > 1 ? ` · ${hari} hari` : ""}` : "Tanggal belum diisi";
 
   return (
     <>

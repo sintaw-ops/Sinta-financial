@@ -9,10 +9,14 @@ export async function buatTrip(fd: FormData) {
   const sb = await supabaseServer();
   const name = String(fd.get("name") ?? "").trim();
   if (!name) redirect("/liburan?e=" + encodeURIComponent("Nama trip wajib diisi."));
+  const m = (fd.get("start_on") as string) || "", s = (fd.get("end_on") as string) || "";
+  if (m && s && s < m) redirect("/liburan?e=" + encodeURIComponent("Tanggal selesai harus setelah tanggal mulai."));
   const { data, error } = await sb.from("trips").insert({
     name, start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null,
   }).select("id").single();
   if (error || !data) redirect("/liburan?e=" + encodeURIComponent(error?.message ?? "Gagal membuat trip."));
+  const POS = ["Tiket pesawat", "Hotel", "Makan", "Transport lokal", "Tiket & aktivitas", "Belanja", "Oleh-oleh", "Lain-lain"];
+  await sb.from("trip_items").insert(POS.map((label, sort) => ({ trip_id: data.id, label, est_amount: 0, sort })));
   revalidatePath("/liburan");
   redirect(`/liburan/${data.id}`);
 }

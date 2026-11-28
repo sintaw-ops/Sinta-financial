@@ -53,7 +53,7 @@ export default async function EvaluasiLiburan() {
   return (
     <>
       <div className="head"><div><h1>Liburan</h1><div className="sub">Semua pengeluaran kategori Liburan yang sudah divalidasi</div></div></div>
-      <div className="seg"><Link href="/evaluasi">Gaji dan budget</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan" className="on">Liburan</Link></div>
+      <div className="seg"><Link href="/evaluasi">Bulanan</Link><Link href="/evaluasi/bonus">Bonus</Link><Link href="/evaluasi/aset">Aset</Link><Link href="/evaluasi/liburan" className="on">Liburan</Link></div>
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Estimasi vs realisasi per trip</h2><Link href="/liburan" style={{ color: "var(--teal)", fontWeight: 700, fontSize: 11 }}>Rencana liburan ›</Link></div>
         {(trips ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada trip. Buat di Rencana liburan.</p>}
@@ -65,7 +65,7 @@ export default async function EvaluasiLiburan() {
           return (
             <Link key={t.id} href={`/liburan/${t.id}`} style={{ display: "block", borderTop: "1px solid var(--hair)", padding: "8px 0", color: "inherit", textDecoration: "none" }}>
               <div className="line" style={{ fontSize: 12 }}>
-                <b style={{ fontWeight: 600 }}>{t.name}</b>
+                <span><b style={{ fontWeight: 600 }}>{t.name}</b><span className="sub" style={{ fontSize: 10 }}> · {t.start_on ? `${tgl(t.start_on)}${t.end_on && t.end_on !== t.start_on ? " – " + tgl(t.end_on) : ""}` : "tanggal belum diisi"}</span></span>
                 <span className="sub" style={lebih ? { color: "var(--red)", fontWeight: 600 } : undefined}>{rp(real)} / {rp(est)}</span>
               </div>
               <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, marginTop: 5 }}>
