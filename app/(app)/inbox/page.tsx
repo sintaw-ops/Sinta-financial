@@ -5,6 +5,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN, rp, tgl } from "@/lib/format";
 import { syncGmail } from "@/lib/gmail-sync";
 
+export const maxDuration = 60;
+
 async function segarkan() {
   "use server";
   const sb = await supabaseServer();

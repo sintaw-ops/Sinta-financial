@@ -60,7 +60,7 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
   const batas = new Date(conn.since + "T00:00:00+07:00").getTime();
   const dariTerakhir = conn.last_synced_at ? new Date(conn.last_synced_at).getTime() - 24 * 3600_000 : 0;
   const after = Math.floor(Math.max(batas, dariTerakhir) / 1000);
-  const ids = await listMessageIds(token, `${GMAIL_QUERY} after:${after}`, 150);
+  const ids = await listMessageIds(token, `${GMAIL_QUERY} after:${after}`, 500);
 
   // email yang sudah pernah diproses tidak diunduh lagi
   const { data: seen } = ids.length
@@ -70,9 +70,18 @@ export async function syncGmail(sb: SupabaseClient): Promise<SyncResult> {
 
   const res: SyncResult = { baru: 0, sudahAda: 0, kandidatDuplikat: 0, tidakDikenali: [] };
 
+  // unduh email baru bergelombang (paralel) supaya sinkron besar tidak kehabisan waktu
+  const baruIds = ids.filter((i) => !seenSet.has(i));
+  const unduh = new Map<string, Awaited<ReturnType<typeof fetchMessage>>>();
+  for (let i = 0; i < baruIds.length; i += 8) {
+    const gelombang = baruIds.slice(i, i + 8);
+    const hasil = await Promise.all(gelombang.map((id) => fetchMessage(token, id)));
+    gelombang.forEach((id, k) => unduh.set(id, hasil[k]));
+  }
+
   for (const id of ids) {
     if (seenSet.has(id)) { res.sudahAda++; continue; }
-    const msg = await fetchMessage(token, id);
+    const msg = unduh.get(id)!;
     let p: Parsed | null = null;
     for (const t of msg.texts) { p = parseEmail(t, { internalDate: msg.internalDate, messageId: id }); if (p) break; }
     if (!p) { res.tidakDikenali.push(msg.subject || id); continue; }
