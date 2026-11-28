@@ -20,24 +20,24 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <main className="shell" style={{ paddingTop: 80 }}>
       <div className="hero">
-        <small>Tracker Keuangan</small>
+        <div className="top"><span>Tracker Keuangan</span></div>
         <div className="big">Halo, Sinta</div>
       </div>
-      <form action={masuk} className="card">
-        <label className="field">
-          <span>Email</span>
+      <form action={masuk} className="login-card">
+        <label className="fgroup">
+          <span className="flabel">Email</span>
           <input name="email" type="email" required autoComplete="email" />
         </label>
-        <label className="field">
-          <span>Kata sandi</span>
+        <label className="fgroup">
+          <span className="flabel">Kata sandi</span>
           <input name="password" type="password" required minLength={8} autoComplete="current-password" />
         </label>
         {e && <p className="err">{e}</p>}
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="actions">
           <button className="btn" name="mode" value="masuk" style={{ flex: 1 }}>Masuk</button>
-          <button className="btn ghost" name="mode" value="daftar">Daftar</button>
+          <button className="btn outline" name="mode" value="daftar">Daftar</button>
         </div>
-        <p className="muted" style={{ marginTop: 12 }}>
+        <p className="sub" style={{ margin: 0 }}>
           Daftar hanya sekali untuk akunmu sendiri. Setelah itu, pendaftaran publik dimatikan di Supabase.
         </p>
       </form>

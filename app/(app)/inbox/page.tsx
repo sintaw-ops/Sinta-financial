@@ -83,97 +83,115 @@ async function gabung(formData: FormData) {
   revalidatePath("/", "layout");
 }
 
-export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string }> }) {
-  const { sync } = await searchParams;
+const SUMBER: Record<string, string> = {
+  email: "dari email", pdf: "dari PDF", manual: "input manual", resi: "dari resi",
+};
+const jam = (iso: string) =>
+  new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(":", ".");
+
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ sync?: string; akun?: string }> }) {
+  const { sync, akun: filter } = await searchParams;
   const sb = await supabaseServer();
-  const [{ data: rows }, { data: cats }, { data: accs }, { data: conn }] = await Promise.all([
+  const [{ data: semua }, { data: cats }, { data: accs }, { data: conn }] = await Promise.all([
     sb.from("transactions").select("*").eq("status", "pending").order("occurred_at", { ascending: false }),
     sb.from("categories").select("id,name").eq("kind", "pengeluaran").order("sort"),
-    sb.from("accounts").select("id,name"),
+    sb.from("accounts").select("id,name").order("sort"),
     sb.from("gmail_connections").select("email,last_synced_at").maybeSingle(),
   ]);
   const akun = new Map((accs ?? []).map((a) => [a.id, a.name]));
+  const rows = (semua ?? []).filter((t) => !filter || akun.get(t.account_id) === filter);
+  const terakhir = conn?.last_synced_at
+    ? new Date(conn.last_synced_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(":", ".")
+    : null;
 
   return (
     <>
-      <h1>Inbox · {rows?.length ?? 0} Pending</h1>
-      <div className="card">
+      <div className="head">
+        <div>
+          <h1>Inbox</h1>
+          <div className="sub">{semua?.length ?? 0} Pending{terakhir && <> · diperbarui {terakhir}</>}</div>
+        </div>
         {conn ? (
-          <form action={segarkan} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <span className="muted">
-              Gmail {conn.email}
-              {conn.last_synced_at && <> · terakhir {new Date(conn.last_synced_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" })}</>}
-            </span>
-            <button className="btn">Segarkan</button>
-          </form>
+          <form action={segarkan}><button className="btn pill" style={{ height: 44 }}>Refresh email</button></form>
         ) : (
-          <a className="btn" style={{ display: "block", textAlign: "center" }} href="/api/gmail/connect">Hubungkan Gmail</a>
+          <a className="btn pill" style={{ height: 44 }} href="/api/gmail/connect">Hubungkan Gmail</a>
         )}
-        {sync && <p className="muted" style={{ margin: "10px 0 0" }}>{sync}</p>}
       </div>
-      {(rows ?? []).length === 0 && <div className="card muted">Semua sudah divalidasi.</div>}
-      {(rows ?? []).map((t) => {
+      {conn && <div className="sub">Gmail {conn.email}</div>}
+      {sync && <div className="note-warn">{sync}</div>}
+
+      <div className="chips" role="group" aria-label="Filter akun">
+        <a href="/inbox" className={`chip sm ${!filter ? "on" : ""}`}>Semua</a>
+        {(accs ?? []).map((a) => (
+          <a key={a.id} href={"/inbox?akun=" + encodeURIComponent(a.name)} className={`chip sm ${filter === a.name ? "on" : ""}`}>{a.name}</a>
+        ))}
+      </div>
+
+      {rows.length === 0 && <div className="card sub">Semua sudah divalidasi.</div>}
+      {rows.map((t) => {
         const dup = t.duplicate_state === "kandidat";
         const masuk = t.direction === "masuk";
+        const keluar = t.direction === "keluar";
+        const saran = t.category_id ?? t.suggested_category_id;
         return (
-          <div className="card" key={t.id}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <b>{t.merchant ?? (masuk ? "Transfer masuk" : "Transaksi")}</b>
-              <b style={{ color: masuk ? "var(--teal)" : "var(--ink)" }}>
-                {masuk ? "+" : "−"}{rp(t.amount)}
-              </b>
+          <div className={`card ${dup ? "warn" : ""}`} key={t.id}>
+            <div className="line">
+              <span className="title">{t.merchant ?? (masuk ? "Transfer masuk" : t.direction === "transfer" ? "Transfer antar akun" : "Transaksi")}</span>
+              <span className={`title ${masuk ? "in" : ""}`}>{masuk ? "+" : ""}{rp(t.amount)}</span>
             </div>
-            <div className="muted">{akun.get(t.account_id)} · {tgl(t.occurred_at)} · {t.source}</div>
-            {dup && (
-              <p className="badge" style={{ display: "inline-block", marginTop: 8 }}>
-                Kemungkinan duplikat. Cek dulu sebelum validasi.
-              </p>
-            )}
+            <div className="sub">{tgl(t.occurred_at)} · {jam(t.occurred_at)} · {akun.get(t.account_id)} · {SUMBER[t.source] ?? t.source}</div>
+            {dup && <div className="note-warn"><b>Kemungkinan duplikat.</b> Nominal dan akun cocok dengan transaksi lain yang sudah ada. Cek dulu sebelum validasi.</div>}
+
             {dup ? (
-              <form style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <form className="actions">
                 <input type="hidden" name="id" value={t.id} />
-                <button className="btn red" formAction={gabung}>Ini duplikat (tolak)</button>
-                <button className="btn ghost" formAction={bukanDuplikat}>Bukan duplikat</button>
+                <button className="btn outline" formAction={gabung}>Ini duplikat</button>
+                <button className="btn" formAction={bukanDuplikat}>Bukan duplikat</button>
+                <span className="sub push" style={{ fontSize: 10 }}>Validasi dikunci</span>
               </form>
             ) : (
-              <form style={{ marginTop: 10 }}>
+              <form>
                 <input type="hidden" name="id" value={t.id} />
                 {masuk ? (
-                  <label className="field">
-                    <span>Jenis pemasukan</span>
-                    <select name="income_type" required defaultValue={t.income_type ?? ""}>
-                      <option value="" disabled>Pilih jenis…</option>
+                  <div className="saran">
+                    <span className="muted">Jenis pemasukan:</span>
+                    <select name="income_type" required defaultValue={t.income_type ?? ""} className="fselect" style={{ width: "auto", flex: 1 }}>
+                      <option value="" disabled>Belum ditentukan</option>
                       {JENIS_PEMASUKAN.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
-                  </label>
-                ) : t.direction === "keluar" ? (
-                  <label className="field">
-                    <span>Kategori</span>
-                    <select name="category_id" required defaultValue={t.category_id ?? t.suggested_category_id ?? ""}>
+                  </div>
+                ) : keluar ? (
+                  <div className="saran">
+                    <span className="muted">{saran ? "Saran:" : "Kategori:"}</span>
+                    <select name="category_id" required defaultValue={saran ?? ""} className="fselect" style={{ width: "auto", flex: 1 }}>
                       <option value="" disabled>Pilih kategori…</option>
                       {(cats ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
-                  </label>
-                ) : null}
-                <div style={{ display: "flex", gap: 8 }}>
+                  </div>
+                ) : (
+                  <div className="saran"><span className="muted">Jenis:</span><span className="tag">Transfer antar akun</span><span className="muted">bukan pengeluaran</span></div>
+                )}
+                <div className="actions">
                   <button className="btn" formAction={validasi}>Validasi</button>
-                  <button className="btn red" formAction={tolak}>Tolak</button>
+                  <button className="btn link push" formAction={tolak}>Tolak</button>
                 </div>
               </form>
             )}
-            {!dup && t.direction === "keluar" && (
-              <form action={jadikanTransfer} style={{ display: "flex", gap: 8, marginTop: 10 }}>
+
+            {!dup && keluar && (
+              <form action={jadikanTransfer} className="actions" style={{ marginTop: 2 }}>
                 <input type="hidden" name="id" value={t.id} />
-                <select name="counter_account_id" required defaultValue="" aria-label="Akun tujuan">
+                <select name="counter_account_id" required defaultValue="" aria-label="Akun tujuan" className="fselect">
                   <option value="" disabled>Ini transfer ke akun…</option>
                   {(accs ?? []).filter((a) => a.id !== t.account_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
-                <button className="btn ghost">Jadikan transfer</button>
+                <button className="btn pill" style={{ height: 40, whiteSpace: "nowrap" }}>Jadikan transfer</button>
               </form>
             )}
           </div>
         );
       })}
+      <div className="foot">Hanya transaksi yang sudah divalidasi masuk ke dashboard.</div>
     </>
   );
 }
