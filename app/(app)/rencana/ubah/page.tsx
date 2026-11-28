@@ -32,6 +32,19 @@ async function simpan(formData: FormData) {
   const { data: lama } = await sb.from("budget_lines").select("*").eq("version_id", ver!.id).order("sort");
   const asal = (lama ?? []) as Line[];
   const baru = asal.map(({ id, ...l }) => ({ ...l, amount: Number(String(formData.get("l_" + id)).replace(/\D/g, "")) || 0 }));
+  const namaBaru = ((formData.get("kat_nama") as string) || "").trim();
+  if (namaBaru) {
+    const { data: ada } = await sb.from("categories").select("id").ilike("name", namaBaru).maybeSingle();
+    let kid = ada?.id as string | undefined;
+    if (!kid) {
+      const { data: urut } = await sb.from("categories").select("sort").order("sort", { ascending: false }).limit(1).maybeSingle();
+      const r = await sb.from("categories").insert({ name: namaBaru, kind: "pengeluaran", sort: Number(urut?.sort ?? 0) + 1 }).select("id").single();
+      if (r.error || !r.data) redirect("/rencana/ubah?e=" + encodeURIComponent(r.error?.message ?? "Gagal membuat kategori"));
+      kid = r.data.id;
+    }
+    if (baru.some((l) => l.category_id === kid)) redirect("/rencana/ubah?e=" + encodeURIComponent("Kategori itu sudah ada di budget."));
+    baru.push({ kind: "pengeluaran", category_id: kid!, label: namaBaru, amount: Number(String(formData.get("kat_jumlah")).replace(/\D/g, "")) || 0, ends_on: null, is_periodic: false, sort: Math.max(0, ...asal.map((l) => l.sort)) + 1 });
+  }
   const lamaTanpaId = asal.map(({ id, ...l }) => { void id; return l; });
   const alasan = ((formData.get("alasan") as string) || "").trim() || null;
   const mode = String(formData.get("mode"));
@@ -88,6 +101,14 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
             ))}
           </div>
         ))}
+        <div className="card" style={{ padding: "12px 16px" }}>
+          <h2>Tambah kategori</h2>
+          <div className="fgrid">
+            <label>Nama kategori<input name="kat_nama" type="text" placeholder="mis. Hobi" /></label>
+            <label>Budget (Rp)<input name="kat_jumlah" type="text" inputMode="numeric" placeholder="0" /></label>
+          </div>
+          <div className="sub" style={{ fontSize: 10 }}>Kosongkan kalau tidak menambah. Kategori langsung muncul di Tambah dan Inbox.</div>
+        </div>
         <label className="fgroup"><span className="flabel">Alasan perubahan (opsional, tersimpan di riwayat)</span><input name="alasan" type="text" /></label>
         <div className="card">
           <div className="line"><span className="sub">Total alokasi saat ini</span><b>{rp(sisih + keluar)}</b></div>
@@ -95,7 +116,7 @@ export default async function Ubah({ searchParams }: { searchParams: Promise<{ e
         </div>
         {e && <p className="err">{e}</p>}
         <button className="btn block">Simpan perubahan</button>
-        <div className="foot">Menambah kategori baru menyusul. Perubahan hanya berlaku ke depan; laporan periode lampau tidak berubah.</div>
+        <div className="foot">Perubahan hanya berlaku ke depan; laporan periode lampau tidak berubah.</div>
       </form>
     </>
   );

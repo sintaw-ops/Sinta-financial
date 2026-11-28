@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
+import { hitungRekon } from "@/lib/rekon";
 
 export default async function Rekon() {
   const sb = await supabaseServer();
@@ -11,21 +12,9 @@ export default async function Rekon() {
   const akun = new Map((accs ?? []).map((a) => [a.id, a]));
 
   const kartu = await Promise.all((imps ?? []).map(async (i) => {
-    const meta = (() => { try { return JSON.parse(i.note ?? "{}"); } catch { return {}; } })() as { dari?: string; sampai?: string; saldoAwal?: number; gagal?: string[]; abaikanNet?: number };
     const a = akun.get(i.account_id);
-    let aplikasi: number | null = null;
-    if (a && meta.sampai) {
-      const { data: tx } = await sb.from("transactions").select("direction,amount,account_id,counter_account_id")
-        .eq("status", "validated").lte("occurred_at", meta.sampai + "T23:59:59+07:00").or(`account_id.eq.${a.id},counter_account_id.eq.${a.id}`);
-      aplikasi = Number(a.opening_balance) + (tx ?? []).reduce((s, t) => {
-        const n = Number(t.amount);
-        if (t.account_id === a.id) return s + (t.direction === "masuk" ? n : -n);
-        return s + n; // sisi tujuan transfer
-      }, 0);
-    }
-    const bank = i.bank_ending_balance === null ? null : Number(i.bank_ending_balance) - Number(meta.abaikanNet ?? 0); // pindah kantong/kartu yang dilewati tidak ada di aplikasi
-    const selisih = bank !== null && aplikasi !== null ? Math.round((aplikasi - bank) * 100) / 100 : null;
-    return { i, meta, nama: a?.name ?? "-", bank, aplikasi, selisih };
+    const h = await hitungRekon(sb, i, a);
+    return { i, ...h, nama: a?.name ?? "-" };
   }));
 
   return (
@@ -46,7 +35,7 @@ export default async function Rekon() {
         </div>
       ))}
       <Link href="/inbox" className="btn">Buka Inbox</Link>
-      <div className="foot">Penutupan periode menyusul setelah semua akun cocok atau diberi catatan.</div>
+      <div className="foot">Tutup periode dilakukan dari tab Evaluasi setelah semua akun cocok atau diberi catatan.</div>
     </>
   );
 }

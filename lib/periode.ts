@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type Periode = { id: string; start_on: string; end_on: string; status: string };
+export type Periode = { id: string; start_on: string; end_on: string; status: string; closed_at?: string | null; note?: string | null };
 
 export const wibTgl = (d: Date | string) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const MS = 86_400_000;

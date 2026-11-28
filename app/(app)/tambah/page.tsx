@@ -8,7 +8,10 @@ async function simpan(formData: FormData) {
   const { data: u } = await sb.auth.getUser();
   if (!u.user) redirect("/login");
 
-  const direction = String(formData.get("direction"));
+  const beliAset = formData.get("beli_aset") === "on" && String(formData.get("direction")) === "keluar";
+  const asetId = (formData.get("asset_id") as string) || null;
+  const asetQty = Number(String(formData.get("asset_qty") ?? "").replace(",", "."));
+  const direction = beliAset ? "transfer" : String(formData.get("direction"));
   const tanggal = String(formData.get("tanggal"));
   const sumber = (formData.get("fund_source_id") as string) || null;
   const langsung = String(formData.get("mode")) === "validasi"; // input manual boleh langsung divalidasi
@@ -20,6 +23,8 @@ async function simpan(formData: FormData) {
   if (!amount) redirect(balik + encodeURIComponent("Isi nominal dulu."));
   if (langsung && direction === "masuk" && !jenis) redirect(balik + encodeURIComponent("Pilih jenis pemasukan untuk langsung validasi."));
   if (langsung && direction === "keluar" && !kategori) redirect(balik + encodeURIComponent("Pilih kategori untuk langsung validasi."));
+
+  if (beliAset && (!asetId || !(asetQty > 0))) redirect(balik + encodeURIComponent("Pilih aset dan isi jumlah yang dibeli."));
 
   const { error } = await sb.from("transactions").insert({
     user_id: u.user.id,
@@ -34,6 +39,7 @@ async function simpan(formData: FormData) {
     status: langsung ? "validated" : "pending",
     validated_at: langsung ? new Date().toISOString() : null,
     source: "manual",
+    ...(beliAset ? { asset_id: asetId, asset_action: "beli", asset_quantity: asetQty, fund_source_id: null } : {}),
   });
   if (error) redirect(balik + encodeURIComponent(error.message));
   redirect(langsung ? "/" : "/inbox");
@@ -43,10 +49,11 @@ export default async function Tambah({ searchParams }: { searchParams: Promise<{
   const { e, jenis } = await searchParams;
   const masuk = jenis === "masuk";
   const sb = await supabaseServer();
-  const [{ data: accs }, { data: cats }, { data: sumber }] = await Promise.all([
+  const [{ data: accs }, { data: cats }, { data: sumber }, { data: aset }] = await Promise.all([
     sb.from("accounts").select("id,name").order("sort"),
     sb.from("categories").select("id,name").eq("kind", "pengeluaran").order("sort"),
     sb.from("fund_sources").select("id,label,kind").neq("kind", "gaji"),
+    sb.from("assets").select("id,name,unit").order("created_at"),
   ]);
   const hariIni = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 
@@ -83,7 +90,7 @@ export default async function Tambah({ searchParams }: { searchParams: Promise<{
             <div className="flabel">Kategori</div>
             <div className="chips">
               {(cats ?? []).map((c, i) => (
-                <label className="chip" key={c.id}><input type="radio" name="category_id" value={c.id} required defaultChecked={i === 0} /><span>{c.name}</span></label>
+                <label className="chip" key={c.id}><input type="radio" name="category_id" value={c.id} defaultChecked={i === 0} /><span>{c.name}</span></label>
               ))}
             </div>
           </div>
@@ -108,6 +115,19 @@ export default async function Tambah({ searchParams }: { searchParams: Promise<{
               ))}
             </div>
             <div className="sub" style={{ fontSize: 10 }}>Selain Gaji, pengeluaran tidak mengurangi budget bulanan dan tercatat sebagai pemakaian dana itu.</div>
+          </div>
+        )}
+
+        {!masuk && (aset ?? []).length > 0 && (
+          <div className="fgroup">
+            <label className="chip sm"><input type="checkbox" name="beli_aset" /><span>Ini pembelian aset</span></label>
+            <div className="chips">
+              {(aset ?? []).map((a, i) => (
+                <label className="chip sm" key={a.id}><input type="radio" name="asset_id" value={a.id} defaultChecked={i === 0} /><span>{a.name}</span></label>
+              ))}
+            </div>
+            <label>Jumlah dibeli<input name="asset_qty" type="text" inputMode="decimal" placeholder="mis. 2,5" autoComplete="off" /></label>
+            <div className="sub" style={{ fontSize: 10 }}>Dicatat sebagai transfer ke aset, bukan pengeluaran. Jumlah dan harga rata-rata aset bertambah saat transaksi divalidasi.</div>
           </div>
         )}
 

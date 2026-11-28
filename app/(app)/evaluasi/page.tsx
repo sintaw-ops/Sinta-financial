@@ -1,10 +1,37 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { hitungRekon } from "@/lib/rekon";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { ringkas, juta, wibTgl, hariAntara, type Periode } from "@/lib/periode";
 
-export default async function Evaluasi({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
-  const { p: pid } = await searchParams;
+async function tutup(formData: FormData) {
+  "use server";
+  const sb = await supabaseServer();
+  const id = String(formData.get("id"));
+  const catatan = ((formData.get("catatan") as string) || "").trim();
+  const balik = (m: string) => redirect(`/evaluasi?p=${id}&e=${encodeURIComponent(m)}`);
+  const { data: per } = await sb.from("periods").select("*").eq("id", id).single();
+  if (!per) return balik("Periode tidak ditemukan.");
+  const { count } = await sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending")
+    .gte("occurred_at", per.start_on + "T00:00:00+07:00").lte("occurred_at", per.end_on + "T23:59:59+07:00");
+  if (count) return balik(`Masih ada ${count} transaksi Pending di periode ini. Validasi atau tolak dulu di Inbox.`);
+  const [{ data: imps }, { data: accs }] = await Promise.all([
+    sb.from("statement_imports").select("*").eq("period_id", id), sb.from("accounts").select("id,opening_balance"),
+  ]);
+  const akun = new Map((accs ?? []).map((a) => [a.id, a]));
+  let beda = 0;
+  for (const i of imps ?? []) { const h = await hitungRekon(sb, i, akun.get(i.account_id)); if (h.selisih !== 0) beda++; }
+  if (beda > 0 && !catatan) return balik(`${beda} statement belum cocok. Cocokkan dulu, atau isi catatan alasan untuk tetap menutup.`);
+  const { error } = await sb.from("periods").update({ status: "ditutup", closed_at: new Date().toISOString(), note: catatan || per.note }).eq("id", id);
+  if (error) return balik(error.message);
+  revalidatePath("/", "layout");
+  redirect(`/evaluasi?p=${id}`);
+}
+
+export default async function Evaluasi({ searchParams }: { searchParams: Promise<{ p?: string; e?: string }> }) {
+  const { p: pid, e } = await searchParams;
   const sb = await supabaseServer();
   const { data: ps } = await sb.from("periods").select("*").order("start_on", { ascending: false });
   const daftar = (ps ?? []) as Periode[];
@@ -16,6 +43,15 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
     sb.from("categories").select("id,name,sort").eq("kind", "pengeluaran").order("sort"),
     ringkas(sb, p),
   ]);
+  const [{ data: imps }, { data: accs }, { count: pendingN }] = await Promise.all([
+    sb.from("statement_imports").select("*").eq("period_id", p.id),
+    sb.from("accounts").select("id,name,opening_balance"),
+    sb.from("transactions").select("id", { count: "exact", head: true }).eq("status", "pending")
+      .gte("occurred_at", p.start_on + "T00:00:00+07:00").lte("occurred_at", p.end_on + "T23:59:59+07:00"),
+  ]);
+  const akunMap = new Map((accs ?? []).map((a) => [a.id, a]));
+  const rekon = await Promise.all((imps ?? []).map(async (i) => ({ nama: akunMap.get(i.account_id)?.name ?? "-", ...(await hitungRekon(sb, i, akunMap.get(i.account_id))) })));
+  const ditutup = p.status === "ditutup";
   // tiga periode terakhir yang sudah punya data, untuk perbandingan
   const idx = daftar.findIndex((x) => x.id === p.id);
   const tiga = daftar.slice(idx, idx + 3).reverse();
@@ -119,9 +155,22 @@ export default async function Evaluasi({ searchParams }: { searchParams: Promise
       <Link href="/kualitas" className="banner" style={{ background: "#fff", color: "var(--ink)", border: "1px solid rgba(27,26,23,.05)" }}><span>Kebersihan data</span><span style={{ color: "var(--teal)", fontWeight: 700 }}>Cek kualitas data ›</span></Link>
 
       <div className="card">
-        <div className="line"><h2>Tutup periode ini</h2></div>
-        <div className="sub">Penutupan periode memerlukan pencocokan dengan statement bank. Fitur ini menyusul bersama impor PDF.</div>
-        <Link href="/segera?f=Tutup periode" className="btn outline">Lihat rencana</Link>
+        <div className="line"><h2>{ditutup ? "Periode ditutup" : "Tutup periode ini"}</h2>{ditutup && <span className="tag">Ditutup</span>}</div>
+        {ditutup ? (
+          <div className="sub">Ditutup {p.closed_at ? tgl(p.closed_at.slice(0, 10)) : ""}.{p.note ? ` Catatan: ${p.note}` : ""}</div>
+        ) : (
+          <form action={tutup} className="fgroup" style={{ gap: 8 }}>
+            <input type="hidden" name="id" value={p.id} />
+            <div className="line"><span className="sub">Transaksi Pending di periode</span><b>{pendingN ?? 0}</b></div>
+            {rekon.length === 0 && <div className="sub">Belum ada statement diimpor untuk periode ini. <Link href="/impor" style={{ color: "var(--teal)", fontWeight: 700 }}>Impor PDF</Link></div>}
+            {rekon.map((r, k) => (
+              <div className="line" key={k}><span className="sub">{r.nama}</span><b>{r.selisih === 0 ? "Cocok" : r.selisih === null ? "Belum bisa dicek" : `Selisih ${rp(Math.abs(r.selisih))}`}</b></div>
+            ))}
+            <label className="fgroup"><span className="flabel">Catatan (wajib bila ada yang belum cocok)</span><input name="catatan" type="text" placeholder="mis. selisih karena saldo awal Jenius belum diisi" /></label>
+            {e && <p className="err">{e}</p>}
+            <button className="btn block">Tutup periode</button>
+          </form>
+        )}
       </div>
     </>
   );
