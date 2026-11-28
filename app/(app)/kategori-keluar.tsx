@@ -19,3 +19,20 @@ export function KategoriKeluar({ cats, defaultValue, label, children }: {
     </>
   );
 }
+
+/** Versi chip untuk halaman Edit: kategori + blok yang hanya terbuka untuk Liburan/Belanja. */
+export function KategoriChips({ cats, defaultValue, children }: {
+  cats: { id: string; name: string }[]; defaultValue: string; children: React.ReactNode;
+}) {
+  const [v, setV] = useState(defaultValue);
+  const buka = /liburan|belanja/i.test(cats.find((c) => c.id === v)?.name ?? "");
+  return (
+    <>
+      <div className="fgroup"><div className="flabel">Kategori (pengeluaran)</div>
+        <div className="chips">{cats.map((c) => (
+          <label className="chip" key={c.id}><input type="radio" name="category_id" value={c.id} checked={v === c.id} onChange={() => setV(c.id)} /><span>{c.name}</span></label>
+        ))}</div></div>
+      {buka && children}
+    </>
+  );
+}

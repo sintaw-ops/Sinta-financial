@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN } from "@/lib/format";
 import { muatTripOpsi, parseTripPos, parseBagi } from "@/lib/trip";
+import { KategoriChips } from "../../kategori-keluar";
 import { TripSelect, BagiSelect, DariAnggota, bagiAwal } from "../../trip-select";
 
 async function simpan(formData: FormData) {
@@ -100,23 +101,7 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
             <label className="chip" key={a.id}><input type="radio" name="account_id" value={a.id} defaultChecked={t.account_id === a.id} /><span>{a.name}</span></label>
           ))}</div></div>
 
-        <div className="fgroup"><div className="flabel">Kategori (pengeluaran)</div>
-          <div className="chips">{(cats ?? []).map((c) => (
-            <label className="chip" key={c.id}><input type="radio" name="category_id" value={c.id} defaultChecked={(t.category_id ?? t.suggested_category_id) === c.id} /><span>{c.name}</span></label>
-          ))}</div></div>
-
-        <div className="fgroup"><div className="flabel">Jenis pemasukan (kalau Masuk)</div>
-          <select name="income_type" defaultValue={t.income_type ?? ""} className="fselect">
-            <option value="">Belum ditentukan</option>
-            {JENIS_PEMASUKAN.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select></div>
-
-        <div className="fgroup"><div className="flabel">Akun tujuan (kalau Transfer)</div>
-          <select name="counter_account_id" defaultValue={t.counter_account_id ?? ""} className="fselect">
-            <option value="">—</option>
-            {(accs ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select></div>
-
+        <KategoriChips cats={cats ?? []} defaultValue={t.category_id ?? t.suggested_category_id ?? ""}>
         <div className="fgroup"><div className="flabel">Sumber dana</div>
           <div className="chips">
             <label className="chip sm"><input type="radio" name="fund_source_id" value="" defaultChecked={!t.fund_source_id} /><span>Gaji (bawaan)</span></label>
@@ -140,6 +125,20 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
             ))}
             <div className="sub" style={{ fontSize: 10 }}>Hubungkan ke pos trip agar masuk realisasi. Pakai kategori Liburan agar tercatat di halaman Liburan.</div></div>
         )}
+
+        </KategoriChips>
+
+        <div className="fgroup"><div className="flabel">Jenis pemasukan (kalau Masuk)</div>
+          <select name="income_type" defaultValue={t.income_type ?? ""} className="fselect">
+            <option value="">Belum ditentukan</option>
+            {JENIS_PEMASUKAN.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select></div>
+
+        <div className="fgroup"><div className="flabel">Akun tujuan (kalau Transfer)</div>
+          <select name="counter_account_id" defaultValue={t.counter_account_id ?? ""} className="fselect">
+            <option value="">—</option>
+            {(accs ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></div>
 
         {tripOpsi.some((x) => x.members.some((m) => !m.is_me)) && (
           <div className="fgroup"><div className="flabel">Pengembalian patungan (kalau Masuk)</div>
