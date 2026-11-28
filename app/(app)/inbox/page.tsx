@@ -43,7 +43,9 @@ async function validasi(formData: FormData) {
 async function tolak(formData: FormData) {
   "use server";
   const sb = await supabaseServer();
-  await sb.from("transactions").update({ status: "rejected" }).eq("id", String(formData.get("id")));
+  const { data, error } = await sb.from("transactions").update({ status: "rejected" }).eq("id", String(formData.get("id"))).select("id");
+  if (error) redirect("/inbox?e=" + encodeURIComponent("Gagal menolak: " + error.message));
+  if (!data?.length) redirect("/inbox?e=" + encodeURIComponent("Transaksi tidak berubah."));
   revalidatePath("/", "layout");
 }
 
@@ -160,7 +162,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                 <div className="actions">
                   <button className="btn" formAction={validasi}>Validasi</button>
                   <Link href={`/transaksi/${t.id}`} className="btn outline">Edit</Link>
-                  <button className="btn link push" formAction={tolak}>Tolak</button>
+                  <button className="btn link push" formAction={tolak} formNoValidate>Tolak</button>
                 </div>
               </form>
             )}
