@@ -54,6 +54,11 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   // yang dibayarin teman untuk saya: mengurangi tagihan ke teman itu
   const hutang = (mid: string) => L.filter((l) => l.payer_member_id === mid && saya && l.split_with.includes(saya.id)).reduce((a, l) => a + Number(l.amount) / l.split_with.length, 0);
   const sudah = (mid: string) => (balik ?? []).filter((b) => b.trip_member_id === mid).reduce((a, b) => a + Number(b.amount), 0);
+  const grupSw = (sw: string[] | null) => (sw ?? []).some((x) => x !== saya?.id);
+  const rowsGrup = rows.filter((t) => grupSw(t.split_with));
+  const LGrup = L.filter((l) => grupSw(l.split_with));
+  const sayaGrup = rowsGrup.reduce((a, t) => a + porsi(t), 0) + LGrup.reduce((a, l) => a + porsiL(l), 0);
+  const dibayarGrup = rowsGrup.reduce((a, t) => a + Number(t.amount), 0) + LGrup.reduce((a, l) => a + Number(l.amount), 0);
   const tanpaPos = real(null);
   const teman = (anggota ?? []).filter((m) => !m.is_me);
   const tagihTeman = teman.reduce((a, m) => a + tagih(m.id), 0);
@@ -78,19 +83,19 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           Estimasi {rp(est)} · {est > 0 ? (selisih >= 0 ? `sisa ${rp(selisih)}` : `lebih ${rp(-selisih)}`) : "belum ada estimasi"}
         </div>
         <div className="pair">
-          <div className="box"><small>Total grup (yang kubayar)</small><b>{rp(dibayar)}</b></div>
+          <div className="box"><small>Total grup (yang kubayar)</small><b>{rp(dibayarGrup)}</b></div>
           <div className="box"><small>Ditagih ke teman</small><b>{rp(tagihTeman)}</b><em>{potongTeman > 0 ? `dikurangi dibayarin teman ${rp(potongTeman)} · ` : ""}{kembaliTeman > 0 ? `sudah diterima ${rp(kembaliTeman)} · ` : ""}sisa {rp(tagihTeman - potongTeman - kembaliTeman)}</em></div>
         </div>
       </div>
 
       <div className="card" style={{ padding: "12px 12px 10px" }}>
         <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman)}</h2></div>
-        <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Uang bersama yang kamu pegang, bukan pemasukan. Disetor = sudah ditransfer ke kamu. Aktual = bagian tiap orang dari pengeluaran bersama. Selisih = Disetor − Aktual.</div>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Uang bersama yang kamu pegang, bukan pemasukan. Disetor = sudah ditransfer ke kamu. Aktual = bagian tiap orang dari pengeluaran bersama saja (pengeluaran pribadi tidak masuk). Selisih = Disetor − Aktual.</div>
         {(() => {
           const n = (v: number) => Math.round(v).toLocaleString("id-ID");
           const warna = (sel: number) => (sel < 0 ? "var(--red, #c0392b)" : "var(--teal)");
           const sl = (sel: number) => (Math.abs(Math.round(sel)) < 1 ? "pas" : (sel < 0 ? "−" : "+") + n(Math.abs(sel)));
-          const totAktual = realTotal + tagihTeman - potongTeman;
+          const totAktual = sayaGrup + tagihTeman - potongTeman;
           const selTotal = kembaliTeman + sayaSetor - totAktual;
           const th = { textAlign: "right", fontWeight: 400, fontSize: 10, color: "var(--muted, #888)", padding: "0 0 4px" } as const;
           const td = { textAlign: "right", padding: "6px 0 2px", fontSize: 11, whiteSpace: "nowrap" } as const;
@@ -104,8 +109,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                     <td style={{ ...td, textAlign: "left" }}><b>Saya</b></td>
                     <td style={td}>{kpo > 0 ? n(kpo) : "-"}</td>
                     <td style={td}>{n(sayaSetor)}</td>
-                    <td style={td}><b>{n(realTotal)}</b></td>
-                    <td style={{ ...td, color: warna(sayaSetor - realTotal) }}><b>{sl(sayaSetor - realTotal)}</b></td>
+                    <td style={td}><b>{n(sayaGrup)}</b></td>
+                    <td style={{ ...td, color: warna(sayaSetor - sayaGrup) }}><b>{sl(sayaSetor - sayaGrup)}</b></td>
                   </tr>
                 )}
                 {teman.map((m) => {
