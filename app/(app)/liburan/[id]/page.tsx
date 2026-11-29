@@ -82,52 +82,79 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </div>
       </div>
 
-      <div className="card" style={{ padding: "12px 16px 8px" }}>
+      <div className="card" style={{ padding: "12px 16px 10px" }}>
         <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman)}</h2></div>
-        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.{kpo > 0 ? ` Plan ${rp(kpo)} per orang; Aktual = yang sudah ditransfer ke kamu.` : ""}</div>
-        {kpo > 0 && (
-          <div style={{ padding: "6px 0" }}>
-            <div className="line" style={{ fontSize: 12 }}><b>Saya</b><span className="sub">plan {rp(kpo)}</span></div>
-            <div className="sub" style={{ fontSize: 10 }}>uangmu sendiri, tidak dihitung sebagai transfer masuk</div>
-          </div>
-        )}
-        {teman.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada anggota teman.</p>}
-        {teman.map((m) => {
-          const bagian = tagih(m.id) - hutang(m.id);
-          const setor = sudah(m.id);
-          const sel = bagian - setor;
-          const setoran = (balik ?? []).filter((b) => b.trip_member_id === m.id);
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 8 }}>Uang bersama yang kamu pegang. Bukan pemasukan. Aktual = yang sudah ditransfer ke kamu. Terpakai = bagian tiap orang dari semua pengeluaran bersama.</div>
+        {(() => {
+          const g = { display: "grid", gridTemplateColumns: "1.1fr 1fr 1fr 1fr", gap: 4, alignItems: "baseline", fontSize: 11 } as const;
+          const kanan = { textAlign: "right" } as const;
+          const warna = (sel: number) => (sel > 0 ? "var(--red, #c0392b)" : "var(--teal)");
+          const totPlan = kpo * (teman.length + 1);
+          const totTerpakai = realTotal + tagihTeman - potongTeman;
           return (
-            <div key={m.id} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
-              <div className="line" style={{ fontSize: 12 }}><b>{m.name}</b><b style={{ color: sel > 0 ? "var(--red, #c0392b)" : "var(--teal)" }}>{Math.abs(Math.round(sel)) < 1 ? "pas" : sel > 0 ? `kurang ${rp(sel)}` : `sisa kas ${rp(-sel)}`}</b></div>
-              {kpo > 0 && (
+            <>
+              <div style={{ ...g, paddingBottom: 4, color: "var(--muted, #888)", fontSize: 10 }}>
+                <span />
+                <span style={kanan}>Plan</span><span style={kanan}>Aktual</span><span style={kanan}>Terpakai</span>
+              </div>
+              {saya && (
+                <div style={{ ...g, borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
+                  <b>Saya</b>
+                  <span style={kanan}>{kpo > 0 ? rp(kpo) : "-"}</span>
+                  <span style={{ ...kanan, opacity: 0.6 }}>uang sendiri</span>
+                  <b style={kanan}>{rp(realTotal)}</b>
+                </div>
+              )}
+              {teman.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada anggota teman.</p>}
+              {teman.map((m) => {
+                const bagian = tagih(m.id) - hutang(m.id);
+                const setor = sudah(m.id);
+                const sel = bagian - setor;
+                const setoran = (balik ?? []).filter((b) => b.trip_member_id === m.id);
+                return (
+                  <div key={m.id} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
+                    <div style={g}>
+                      <b>{m.name}</b>
+                      <span style={kanan}>{kpo > 0 ? rp(kpo) : "-"}</span>
+                      <b style={kanan}>{rp(setor)}</b>
+                      <b style={kanan}>{rp(bagian)}</b>
+                    </div>
+                    {kpo > 0 && (
+                      <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, margin: "5px 0 3px" }}>
+                        <div style={{ width: `${Math.min(100, Math.round((setor / kpo) * 100))}%`, height: 5, borderRadius: 3, background: setor >= kpo ? "var(--green, #2e8b57)" : "var(--amber, #c98a00)" }} />
+                      </div>
+                    )}
+                    <div className="line" style={{ fontSize: 10 }}>
+                      <span className="sub">{kpo > 0 ? (setor >= kpo ? (setor > kpo ? `setoran lebih ${rp(setor - kpo)} dari plan` : "setoran sesuai plan") : `setoran belum masuk ${rp(kpo - setor)}`) : ""}</span>
+                      <b style={{ color: warna(sel), fontSize: 11 }}>{Math.abs(Math.round(sel)) < 1 ? "pas" : sel > 0 ? `kurang ${rp(sel)}` : `sisa kas ${rp(-sel)}`}</b>
+                    </div>
+                    {setoran.map((b) => (
+                      <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
+                        <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })}
+              {teman.length > 0 && (
                 <>
-                  <div className="line" style={{ fontSize: 11, paddingTop: 2 }}><span className="sub">Plan {rp(kpo)}</span><span>Aktual (sudah ditransfer) <b>{rp(setor)}</b></span></div>
-                  <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, margin: "3px 0" }}><div style={{ width: `${Math.min(100, Math.round((setor / kpo) * 100))}%`, height: 5, borderRadius: 3, background: setor >= kpo ? "var(--green, #2e8b57)" : "var(--amber, #c98a00)" }} /></div>
-                  <div className="sub" style={{ fontSize: 10 }}>{setor >= kpo ? (setor > kpo ? `lebih ${rp(setor - kpo)} dari plan` : "sesuai plan") : `belum masuk ${rp(kpo - setor)}`} · {Math.round((setor / kpo) * 100)}%</div>
+                  <div style={{ ...g, borderTop: "1px solid var(--hair)", paddingTop: 8 }}>
+                    <b>Total</b>
+                    <b style={kanan}>{kpo > 0 ? rp(totPlan) : "-"}</b>
+                    <b style={kanan}>{rp(kembaliTeman)}</b>
+                    <b style={kanan}>{rp(totTerpakai)}</b>
+                  </div>
+                  <div className="sub" style={{ fontSize: 10, paddingTop: 2 }}>Total terpakai = pengeluaran bersama keseluruhan (porsiku + porsi semua teman).</div>
+                  <div className="line" style={{ fontSize: 12, paddingTop: 8 }}>
+                    <b>{tagihTeman - potongTeman - kembaliTeman > 0 ? "Total masih kurang dari teman" : "Total sisa kas teman"}</b>
+                    <b style={{ color: warna(tagihTeman - potongTeman - kembaliTeman) }}>{rp(Math.abs(tagihTeman - potongTeman - kembaliTeman))}</b>
+                  </div>
                 </>
               )}
-              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)}{kpo > 0 ? "" : ` · setor ${rp(setor)}`}</div>
-              {setoran.map((b) => (
-                <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
-                  <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
-                </Link>
-              ))}
-            </div>
+            </>
           );
-        })}
-        {kpo > 0 && teman.length > 0 && (
-          <div className="line" style={{ fontSize: 12, paddingTop: 6, borderTop: "1px solid var(--hair)" }}>
-            <b>Kas dari teman</b><span>plan {rp(kpo * teman.length)} · aktual <b>{rp(kembaliTeman)}</b></span>
-          </div>
-        )}
-        {teman.length > 0 && (
-          <div className="line" style={{ fontSize: 12, paddingTop: 6, borderTop: "1px solid var(--hair)" }}>
-            <b>{tagihTeman - potongTeman - kembaliTeman > 0 ? "Total masih kurang" : "Total sisa kas"}</b>
-            <b>{rp(Math.abs(tagihTeman - potongTeman - kembaliTeman))}</b>
-          </div>
-        )}
-        <div className="sub" style={{ fontSize: 10, padding: "4px 0 6px" }}>Setoran baru: catat sebagai pemasukan, pilih jenis "Uang dari teman" lalu pilih nama temannya.</div>
+        })()}
+        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Setoran baru: catat sebagai pemasukan, pilih jenis "Uang dari teman" lalu pilih nama temannya.</div>
       </div>
 
       <div className="seg" style={{ marginBottom: 8 }}>
