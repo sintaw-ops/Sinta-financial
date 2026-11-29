@@ -52,6 +52,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const kembaliTeman = teman.reduce((a, m) => a + sudah(m.id), 0);
   const potongTeman = teman.reduce((a, m) => a + hutang(m.id), 0);
   const grupPos = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + Number(t.amount), 0) + L.filter((l) => l.trip_item_id === itemId).reduce((a, l) => a + Number(l.amount), 0);
+  const kpo = Number(trip.kas_per_orang ?? 0);
   const selisih = est - realTotal;
   const hari = trip.start_on && trip.end_on ? Math.round((new Date(trip.end_on).getTime() - new Date(trip.start_on).getTime()) / 86_400_000) + 1 : 0;
   const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on && trip.end_on !== trip.start_on ? " – " + tgl(trip.end_on) : ""}${hari > 1 ? ` · ${hari} hari` : ""}` : "Tanggal belum diisi";
@@ -74,8 +75,14 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
       </div>
 
       <div className="card" style={{ padding: "12px 16px 8px" }}>
-        <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman)}</h2></div>
-        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan teman dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.</div>
+        <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman + (kpo > 0 ? kpo : 0))}</h2></div>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.{kpo > 0 ? ` Target ${rp(kpo)} per orang.` : ""}</div>
+        {kpo > 0 && (
+          <div style={{ padding: "6px 0" }}>
+            <div className="line" style={{ fontSize: 12 }}><b>Saya</b><b style={{ color: "var(--teal)" }}>setor {rp(kpo)}</b></div>
+            <div className="sub" style={{ fontSize: 10 }}>uangmu sendiri, sudah ada di kas</div>
+          </div>
+        )}
         {teman.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada anggota teman.</p>}
         {teman.map((m) => {
           const bagian = tagih(m.id) - hutang(m.id);
@@ -85,7 +92,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           return (
             <div key={m.id} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
               <div className="line" style={{ fontSize: 12 }}><b>{m.name}</b><b style={{ color: sel > 0 ? "var(--red, #c0392b)" : "var(--teal)" }}>{Math.abs(Math.round(sel)) < 1 ? "pas" : sel > 0 ? `kurang ${rp(sel)}` : `sisa kas ${rp(-sel)}`}</b></div>
-              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)} · setor {rp(setor)}</div>
+              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)} · setor {rp(setor)}{kpo > 0 ? (setor >= kpo ? " · setoran kas lengkap" : ` · kurang ${rp(kpo - setor)} dari target kas`) : ""}</div>
               {setoran.map((b) => (
                 <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
                   <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
@@ -337,6 +344,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             <label>Mulai<input name="start_on" type="date" defaultValue={trip.start_on ?? ""} /></label>
             <label>Selesai<input name="end_on" type="date" defaultValue={trip.end_on ?? ""} /></label>
           </div>
+          <label>Kas per orang (Rp)<input name="kas_per_orang" inputMode="numeric" defaultValue={Math.round(Number(trip.kas_per_orang ?? 0)) || ""} placeholder="mis. 2670000" /></label>
           <button className="btn outline">Simpan</button>
           <button className="btn link" formAction={hapusTrip} formNoValidate>Hapus trip (transaksi tetap ada)</button>
         </form>
