@@ -70,7 +70,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </div>
         <div className="pair">
           <div className="box"><small>Total grup (yang kubayar)</small><b>{rp(dibayar)}</b></div>
-          <div className="box"><small>Ditagih ke teman</small><b>{rp(tagihTeman)}</b><em>{potongTeman > 0 ? `dikurangi dibayarin teman ${rp(potongTeman)} · ` : ""}{kembaliTeman > 0 ? `kembali ${rp(kembaliTeman)} · ` : ""}sisa {rp(tagihTeman - potongTeman - kembaliTeman)}</em></div>
+          <div className="box"><small>Ditagih ke teman</small><b>{rp(tagihTeman)}</b><em>{potongTeman > 0 ? `dikurangi dibayarin teman ${rp(potongTeman)} · ` : ""}{kembaliTeman > 0 ? `sudah diterima ${rp(kembaliTeman)} · ` : ""}sisa {rp(tagihTeman - potongTeman - kembaliTeman)}</em></div>
         </div>
       </div>
 
@@ -107,7 +107,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             <b>{rp(Math.abs(tagihTeman - potongTeman - kembaliTeman))}</b>
           </div>
         )}
-        <div className="sub" style={{ fontSize: 10, padding: "4px 0 6px" }}>Setoran baru: catat sebagai pemasukan, pilih jenis "Pengembalian patungan" lalu pilih nama temannya.</div>
+        <div className="sub" style={{ fontSize: 10, padding: "4px 0 6px" }}>Setoran baru: catat sebagai pemasukan, pilih jenis "Uang dari teman" lalu pilih nama temannya.</div>
       </div>
 
       <div className="seg" style={{ marginBottom: 8 }}>
@@ -125,7 +125,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
             return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}`, nilai: porsiL(l), dari: Number(l.amount), href: `/liburan/${id}/ledger/${l.id}` };
           }),
-          ...(balik ?? []).map((b): E => ({ key: "b" + b.id, tgl: wib(b.occurred_at), judul: b.merchant ?? "Setoran patungan", sub: `dari ${(anggota ?? []).find((m) => m.id === b.trip_member_id)?.name ?? "teman"} · bukan pengeluaran`, nilai: Number(b.amount), masuk: true, href: `/transaksi/${b.id}` })),
+          ...(balik ?? []).map((b): E => ({ key: "b" + b.id, tgl: wib(b.occurred_at), judul: b.merchant ?? "Uang dari teman", sub: `dari ${(anggota ?? []).find((m) => m.id === b.trip_member_id)?.name ?? "teman"} · bukan pengeluaran`, nilai: Number(b.amount), masuk: true, href: `/transaksi/${b.id}` })),
         ].sort((a, b) => a.tgl.localeCompare(b.tgl));
         const mulai = trip.start_on as string | null, selesai = trip.end_on as string | null;
         const bagian = [
@@ -166,7 +166,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
               );
             })}
             {bagian.length === 0 && <div className="card sub">Belum ada transaksi tervalidasi di trip ini.</div>}
-            <div className="foot">Semua transaksi trip ini, urut tanggal: transaksi rekening, tunai/dibayarin teman, dan setoran patungan. Angka kanan = porsiku.</div>
+            <div className="foot">Semua transaksi trip ini, urut tanggal: transaksi rekening, tunai/dibayarin teman, dan uang dari teman. Angka kanan = porsiku.</div>
           </>
         );
       })()}
@@ -315,7 +315,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             <div key={m.id} className="trow">
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>{m.name}{m.is_me ? " (kamu)" : ""}</div>
-                {!m.is_me && <div className="sub" style={{ fontSize: 10 }}>ditagih {rp(tagih(m.id))}{hutang(m.id) > 0 ? ` − dibayarin ${rp(hutang(m.id))}` : ""} · sudah setor/kembali {rp(b)}</div>}
+                {!m.is_me && <div className="sub" style={{ fontSize: 10 }}>ditagih {rp(tagih(m.id))}{hutang(m.id) > 0 ? ` − dibayarin ${rp(hutang(m.id))}` : ""} · sudah dikirim teman {rp(b)}</div>}
               </div>
               {!m.is_me && (
                 <form action={hapusAnggota} style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -332,7 +332,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           <input name="name" placeholder="Nama anggota (pisahkan koma: Nada, Thesya)" className="fselect" style={{ width: "100%", minWidth: 0 }} required />
           <button className="btn outline block">Tambah anggota</button>
         </form>
-        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Di Inbox pilih "Sama rata" untuk membagi, atau "Titipan" untuk belanjaan orang lain. Uang yang dikembalikan dicatat sebagai Pengembalian patungan.</div>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Di Inbox pilih "Sama rata" untuk membagi, atau "Titipan" untuk belanjaan orang lain. Uang yang dikirim teman dicatat sebagai pemasukan jenis "Uang dari teman".</div>
       </div>
 
       <div className="card">

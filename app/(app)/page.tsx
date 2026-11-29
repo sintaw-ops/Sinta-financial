@@ -259,7 +259,7 @@ export default async function Beranda() {
           ))}
           {keluarNyata.length === 0 && <p className="sub" style={{ margin: "6px 0" }}>Belum ada pengeluaran.</p>}
         </details>
-        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Pemasukan riil tidak termasuk transfer antar rekening, pencairan aset, dan setoran patungan teman.</div>
+        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Pemasukan riil tidak termasuk transfer antar rekening, pencairan aset, dan uang kiriman teman untuk trip.</div>
       </div>
 
       <div>

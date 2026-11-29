@@ -143,9 +143,9 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
           </select></div>
 
         {tripOpsi.some((x) => x.members.some((m) => !m.is_me)) && (
-          <div className="fgroup"><div className="flabel">Pengembalian patungan (kalau Masuk)</div>
+          <div className="fgroup"><div className="flabel">Uang dari teman (kalau Masuk)</div>
             <DariAnggota trips={tripOpsi} defaultValue={t.trip_member_id} style={{ width: "100%" }} />
-            <div className="sub" style={{ fontSize: 10 }}>Pilih jenis pemasukan "Pengembalian patungan" lalu pilih dari siapa. Tidak dihitung sebagai pemasukan.</div></div>
+            <div className="sub" style={{ fontSize: 10 }}>Pilih jenis "Uang dari teman", lalu pilih siapa yang mengirim. Ini setoran kas atau pembayaran tagihan trip, bukan pemasukanmu.</div></div>
         )}
 
         <label className="fgroup"><span className="flabel">Catatan</span><input name="note" type="text" defaultValue={t.note ?? ""} /></label>
