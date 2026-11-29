@@ -83,12 +83,12 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
       </div>
 
       <div className="card" style={{ padding: "12px 16px 8px" }}>
-        <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman + (kpo > 0 ? kpo : 0))}</h2></div>
-        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.{kpo > 0 ? ` Target ${rp(kpo)} per orang.` : ""}</div>
+        <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman)}</h2></div>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.{kpo > 0 ? ` Plan ${rp(kpo)} per orang; Aktual = yang sudah ditransfer ke kamu.` : ""}</div>
         {kpo > 0 && (
           <div style={{ padding: "6px 0" }}>
-            <div className="line" style={{ fontSize: 12 }}><b>Saya</b><b style={{ color: "var(--teal)" }}>setor {rp(kpo)}</b></div>
-            <div className="sub" style={{ fontSize: 10 }}>uangmu sendiri, sudah ada di kas</div>
+            <div className="line" style={{ fontSize: 12 }}><b>Saya</b><span className="sub">plan {rp(kpo)}</span></div>
+            <div className="sub" style={{ fontSize: 10 }}>uangmu sendiri, tidak dihitung sebagai transfer masuk</div>
           </div>
         )}
         {teman.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada anggota teman.</p>}
@@ -100,7 +100,14 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           return (
             <div key={m.id} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
               <div className="line" style={{ fontSize: 12 }}><b>{m.name}</b><b style={{ color: sel > 0 ? "var(--red, #c0392b)" : "var(--teal)" }}>{Math.abs(Math.round(sel)) < 1 ? "pas" : sel > 0 ? `kurang ${rp(sel)}` : `sisa kas ${rp(-sel)}`}</b></div>
-              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)} · setor {rp(setor)}{kpo > 0 ? (setor >= kpo ? " · setoran kas lengkap" : ` · kurang ${rp(kpo - setor)} dari target kas`) : ""}</div>
+              {kpo > 0 && (
+                <>
+                  <div className="line" style={{ fontSize: 11, paddingTop: 2 }}><span className="sub">Plan {rp(kpo)}</span><span>Aktual (sudah ditransfer) <b>{rp(setor)}</b></span></div>
+                  <div style={{ height: 5, background: "var(--hair)", borderRadius: 3, margin: "3px 0" }}><div style={{ width: `${Math.min(100, Math.round((setor / kpo) * 100))}%`, height: 5, borderRadius: 3, background: setor >= kpo ? "var(--green, #2e8b57)" : "var(--amber, #c98a00)" }} /></div>
+                  <div className="sub" style={{ fontSize: 10 }}>{setor >= kpo ? (setor > kpo ? `lebih ${rp(setor - kpo)} dari plan` : "sesuai plan") : `belum masuk ${rp(kpo - setor)}`} · {Math.round((setor / kpo) * 100)}%</div>
+                </>
+              )}
+              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)}{kpo > 0 ? "" : ` · setor ${rp(setor)}`}</div>
               {setoran.map((b) => (
                 <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
                   <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
@@ -109,6 +116,11 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             </div>
           );
         })}
+        {kpo > 0 && teman.length > 0 && (
+          <div className="line" style={{ fontSize: 12, paddingTop: 6, borderTop: "1px solid var(--hair)" }}>
+            <b>Kas dari teman</b><span>plan {rp(kpo * teman.length)} · aktual <b>{rp(kembaliTeman)}</b></span>
+          </div>
+        )}
         {teman.length > 0 && (
           <div className="line" style={{ fontSize: 12, paddingTop: 6, borderTop: "1px solid var(--hair)" }}>
             <b>{tagihTeman - potongTeman - kembaliTeman > 0 ? "Total masih kurang" : "Total sisa kas"}</b>
