@@ -7,9 +7,10 @@ import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapus
 
 type Tx = { id: string; amount: number; my_share: number | null; split_with: string[] | null; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
 
-export default async function TripDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string }> }) {
+export default async function TripDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string; tab?: string }> }) {
   const { id } = await params;
-  const { e } = await searchParams;
+  const { e, tab } = await searchParams;
+  const harian = tab === "harian";
   const sb = await supabaseServer();
   const { data: trip } = await sb.from("trips").select("*").eq("id", id).maybeSingle();
   if (!trip) notFound();
@@ -18,7 +19,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
     sb.from("transactions").select("id,amount,my_share,split_with,merchant,occurred_at,trip_item_id,fund_sources(label)")
       .eq("trip_id", id).eq("status", "validated").eq("direction", "keluar").order("occurred_at", { ascending: false }),
     sb.from("trip_members").select("id,name,is_me").eq("trip_id", id).order("sort").order("created_at"),
-    sb.from("transactions").select("trip_member_id,amount").eq("trip_id", id).eq("status", "validated").eq("direction", "masuk").eq("income_type", "pengembalian_patungan"),
+    sb.from("transactions").select("id,trip_member_id,amount,merchant,occurred_at").eq("trip_id", id).eq("status", "validated").eq("direction", "masuk").eq("income_type", "pengembalian_patungan"),
     sb.from("trip_ledger").select("id,payer_member_id,occurred_on,item,trip_item_id,amount,split_with,note").eq("trip_id", id).order("occurred_on", { ascending: false }),
   ]);
   const { data: pendingRaw } = await sb.from("transactions").select("id,merchant,amount,occurred_at,status,trip_item_id").eq("trip_id", id).eq("status", "pending").eq("direction", "keluar").order("occurred_at", { ascending: false });
@@ -72,6 +73,69 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </div>
       </div>
 
+      <div className="seg" style={{ marginBottom: 8 }}>
+        <Link href={`/liburan/${id}`} className={harian ? undefined : "on"}>Pos pengeluaran</Link>
+        <Link href={`/liburan/${id}?tab=harian`} className={harian ? "on" : undefined}>Transaksi harian</Link>
+      </div>
+
+      {harian && (() => {
+        const wib = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+        const namaPos = (pid: string | null) => (items ?? []).find((i) => i.id === pid)?.label ?? "belum ada pos";
+        type E = { key: string; tgl: string; judul: string; sub: string; nilai: number; dari?: number; masuk?: boolean; href?: string };
+        const semuaE: E[] = [
+          ...rows.map((t): E => ({ key: "t" + t.id, tgl: wib(t.occurred_at), judul: t.merchant ?? "Pengeluaran", sub: `${namaPos(t.trip_item_id)}${t.fund_sources ? ` · ${t.fund_sources.label}` : ""}`, nilai: porsi(t), dari: t.my_share !== null ? Number(t.amount) : undefined, href: `/transaksi/${t.id}` })),
+          ...L.map((l): E => {
+            const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
+            return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}`, nilai: porsiL(l), dari: Number(l.amount) };
+          }),
+          ...(balik ?? []).map((b): E => ({ key: "b" + b.id, tgl: wib(b.occurred_at), judul: b.merchant ?? "Setoran patungan", sub: `dari ${(anggota ?? []).find((m) => m.id === b.trip_member_id)?.name ?? "teman"} · bukan pengeluaran`, nilai: Number(b.amount), masuk: true, href: `/transaksi/${b.id}` })),
+        ].sort((a, b) => a.tgl.localeCompare(b.tgl));
+        const mulai = trip.start_on as string | null, selesai = trip.end_on as string | null;
+        const bagian = [
+          { nama: "Pre-holiday", ket: mulai ? `pembayaran sebelum ${tgl(mulai + "T12:00:00+07:00")}` : "", isi: semuaE.filter((x) => mulai && x.tgl < mulai) },
+          { nama: "Selama liburan", ket: mulai ? `${tgl(mulai + "T12:00:00+07:00")}${selesai ? " – " + tgl(selesai + "T12:00:00+07:00") : ""}` : "semua transaksi (tanggal trip belum diisi)", isi: semuaE.filter((x) => !mulai || (x.tgl >= mulai && (!selesai || x.tgl <= selesai))) },
+          { nama: "Setelah liburan", ket: selesai ? `setelah ${tgl(selesai + "T12:00:00+07:00")}` : "", isi: semuaE.filter((x) => selesai && x.tgl > selesai) },
+        ].filter((b) => b.isi.length > 0);
+        return (
+          <>
+            {bagian.map((b) => {
+              const hari = [...new Set(b.isi.map((x) => x.tgl))];
+              const total = b.isi.filter((x) => !x.masuk).reduce((a, x) => a + x.nilai, 0);
+              return (
+                <div key={b.nama} className="card" style={{ padding: "12px 16px 6px" }}>
+                  <div className="line" style={{ paddingBottom: 2 }}><h2>{b.nama}</h2><h2>{rp(total)}</h2></div>
+                  {b.ket && <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>{b.ket} · porsiku</div>}
+                  {hari.map((d) => {
+                    const isi = b.isi.filter((x) => x.tgl === d);
+                    const tot = isi.filter((x) => !x.masuk).reduce((a, x) => a + x.nilai, 0);
+                    return (
+                      <div key={d} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
+                        <div className="line" style={{ fontSize: 11 }}><b>{tgl(d + "T12:00:00+07:00")}</b><span className="sub">{tot > 0 ? rp(tot) : ""}</span></div>
+                        {isi.map((x) => {
+                          const inner = (
+                            <>
+                              <div><div style={{ fontSize: 12 }}>{x.judul}</div><div className="sub" style={{ fontSize: 10 }}>{x.sub}</div></div>
+                              <b style={{ fontSize: 12, color: x.masuk ? "var(--teal)" : undefined }}>{x.masuk ? "+" : ""}{rp(x.nilai)}{x.dari !== undefined && Math.round(x.dari) !== Math.round(x.nilai) ? <span className="sub" style={{ fontWeight: 400 }}> dari {rp(x.dari)}</span> : null}</b>
+                            </>
+                          );
+                          return x.href
+                            ? <Link key={x.key} href={x.href} className="trow" style={{ color: "inherit", textDecoration: "none" }}>{inner}</Link>
+                            : <div key={x.key} className="trow">{inner}</div>;
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {bagian.length === 0 && <div className="card sub">Belum ada transaksi tervalidasi di trip ini.</div>}
+            <div className="foot">Semua transaksi trip ini, urut tanggal: transaksi rekening, tunai/dibayarin teman, dan setoran patungan. Angka kanan = porsiku.</div>
+          </>
+        );
+      })()}
+
+      {!harian && (
+        <>
       <div className="card" style={{ padding: "12px 16px 6px" }}>
         <h2 style={{ paddingBottom: 6 }}>Pos pengeluaran</h2>
         {(items ?? []).length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada pos. Tambahkan di bawah, mis. Tiket pesawat, Hotel, Makan, Transport.</p>}
@@ -270,6 +334,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </form>
       </div>
       <div className="foot">Realisasi diambil dari transaksi tervalidasi yang dihubungkan ke trip ini di Inbox atau Edit transaksi.</div>
+        </>
+      )}
     </>
   );
 }
