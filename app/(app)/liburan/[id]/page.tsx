@@ -119,11 +119,16 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                       </div>
                     )}
                     <div className="sub" style={{ fontSize: 10 }}>bar = disetor dibanding yang terpakai{kpo > 0 && setor < kpo ? ` · setoran plan belum masuk ${rp(kpo - setor)}` : ""}</div>
-                    {setoran.map((b) => (
-                      <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
-                        <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
-                      </Link>
-                    ))}
+                    {setoran.length > 0 && (
+                      <details className="opsi" style={{ marginTop: 4 }}>
+                        <summary style={{ fontSize: 10 }}>Riwayat setoran ({setoran.length})</summary>
+                        {setoran.map((b) => (
+                          <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
+                            <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
+                          </Link>
+                        ))}
+                      </details>
+                    )}
                   </div>
                 );
               })}
