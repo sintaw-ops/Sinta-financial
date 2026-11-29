@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, RedirectType } from "next/navigation";
+import Tutup from "./tutup";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JENIS_PEMASUKAN } from "@/lib/format";
@@ -15,15 +16,15 @@ async function simpan(formData: FormData) {
   const aksi = String(formData.get("aksi"));
   const amount = Number(String(formData.get("amount")).replace(/\D/g, ""));
   const wkt = String(formData.get("waktu")); // YYYY-MM-DDTHH:mm (WIB)
-  if (!amount || !wkt) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Nominal dan waktu wajib diisi."));
+  if (!amount || !wkt) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Nominal dan waktu wajib diisi."), RedirectType.replace);
   const counter = (formData.get("counter_account_id") as string) || null;
   const account = String(formData.get("account_id"));
   if (direction === "transfer" && (!counter || counter === account))
-    redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih akun tujuan yang berbeda."));
+    redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih akun tujuan yang berbeda."), RedirectType.replace);
   const kategori = direction === "keluar" ? ((formData.get("category_id") as string) || null) : null;
   const jenis = direction === "masuk" ? ((formData.get("income_type") as string) || null) : null;
-  if (aksi === "validasi" && direction === "keluar" && !kategori) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih kategori."));
-  if (aksi === "validasi" && direction === "masuk" && !jenis) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih jenis pemasukan."));
+  if (aksi === "validasi" && direction === "keluar" && !kategori) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih kategori."), RedirectType.replace);
+  if (aksi === "validasi" && direction === "masuk" && !jenis) redirect(`/transaksi/${id}?e=` + encodeURIComponent("Pilih jenis pemasukan."), RedirectType.replace);
 
   const upd: Record<string, unknown> = {
     direction, amount, account_id: account,
@@ -50,9 +51,9 @@ async function simpan(formData: FormData) {
   let q = sb.from("transactions").update(upd).eq("id", id);
   if (aksi === "validasi") q = q.or("duplicate_state.is.null,duplicate_state.neq.kandidat");
   const { error } = await q;
-  if (error) redirect(`/transaksi/${id}?e=` + encodeURIComponent(error.message));
+  if (error) redirect(`/transaksi/${id}?e=` + encodeURIComponent(error.message), RedirectType.replace);
   revalidatePath("/", "layout");
-  redirect(`/transaksi/${id}?ok=${aksi === "validasi" ? "validasi" : "simpan"}`);
+  redirect(`/transaksi/${id}?ok=${aksi === "validasi" ? "validasi" : "simpan"}`, RedirectType.replace);
 }
 
 async function tolak(formData: FormData) {
@@ -80,8 +81,8 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
 
   return (
     <>
-      <div className="head"><h1>Edit transaksi</h1><Link href={t.status === "validated" ? "/" : "/inbox"} className="btn link">Tutup</Link></div>
-      {ok && !e && <p className="sub" style={{ color: "var(--teal)", fontWeight: 600, margin: "0 0 8px" }}>{ok === "validasi" ? "Tersimpan dan tervalidasi." : "Perubahan tersimpan."} Kamu tetap di halaman ini; tekan Tutup kalau sudah selesai.</p>}
+      <div className="head"><h1>Edit transaksi</h1><Tutup cadangan={t.status === "validated" ? "/" : "/inbox"} /></div>
+      {ok && !e && <p className="sub" style={{ color: "var(--teal)", fontWeight: 600, margin: "0 0 8px" }}>{ok === "validasi" ? "Tersimpan dan tervalidasi." : "Perubahan tersimpan."} Kamu tetap di halaman ini; tekan Tutup untuk kembali ke halaman sebelumnya.</p>}
       <form action={simpan} className="fgroup" style={{ gap: 12 }}>
         <input type="hidden" name="id" value={t.id} />
         <div className="chips">
