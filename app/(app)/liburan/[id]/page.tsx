@@ -61,6 +61,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const potongTeman = teman.reduce((a, m) => a + hutang(m.id), 0);
   const grupPos = (itemId: string | null) => rows.filter((t) => t.trip_item_id === itemId).reduce((a, t) => a + Number(t.amount), 0) + L.filter((l) => l.trip_item_id === itemId).reduce((a, l) => a + Number(l.amount), 0);
   const kpo = Number(trip.kas_per_orang ?? 0);
+  const sayaSetor = trip.kas_saya_setor !== null && trip.kas_saya_setor !== undefined ? Number(trip.kas_saya_setor) : kpo;
   const selisih = est - realTotal;
   const hari = trip.start_on && trip.end_on ? Math.round((new Date(trip.end_on).getTime() - new Date(trip.start_on).getTime()) / 86_400_000) + 1 : 0;
   const periode = trip.start_on ? `${tgl(trip.start_on)}${trip.end_on && trip.end_on !== trip.start_on ? " – " + tgl(trip.end_on) : ""}${hari > 1 ? ` · ${hari} hari` : ""}` : "Tanggal belum diisi";
@@ -90,7 +91,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           const warna = (sel: number) => (sel < 0 ? "var(--red, #c0392b)" : "var(--teal)");
           const sl = (sel: number) => (Math.abs(Math.round(sel)) < 1 ? "pas" : (sel < 0 ? "−" : "+") + n(Math.abs(sel)));
           const totAktual = realTotal + tagihTeman - potongTeman;
-          const selTotal = kembaliTeman - (tagihTeman - potongTeman);
+          const selTotal = kembaliTeman + sayaSetor - totAktual;
           const th = { textAlign: "right", fontWeight: 400, fontSize: 10, color: "var(--muted, #888)", padding: "0 0 4px" } as const;
           const td = { textAlign: "right", padding: "6px 0 2px", fontSize: 11, whiteSpace: "nowrap" } as const;
           return (
@@ -102,9 +103,9 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                   <tr style={{ borderTop: "1px solid var(--hair)" }}>
                     <td style={{ ...td, textAlign: "left" }}><b>Saya</b></td>
                     <td style={td}>{kpo > 0 ? n(kpo) : "-"}</td>
-                    <td style={{ ...td, opacity: 0.5 }}>-</td>
+                    <td style={td}>{n(sayaSetor)}</td>
                     <td style={td}><b>{n(realTotal)}</b></td>
-                    <td style={{ ...td, opacity: 0.5 }}>-</td>
+                    <td style={{ ...td, color: warna(sayaSetor - realTotal) }}><b>{sl(sayaSetor - realTotal)}</b></td>
                   </tr>
                 )}
                 {teman.map((m) => {
@@ -140,7 +141,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                   <tr style={{ borderTop: "2px solid var(--hair)" }}>
                     <td style={{ ...td, textAlign: "left" }}><b>Total</b></td>
                     <td style={td}><b>{kpo > 0 ? n(kpo * (teman.length + 1)) : "-"}</b></td>
-                    <td style={td}><b>{n(kembaliTeman)}</b></td>
+                    <td style={td}><b>{n(kembaliTeman + sayaSetor)}</b></td>
                     <td style={td}><b>{n(totAktual)}</b></td>
                     <td style={{ ...td, color: warna(selTotal) }}><b>{sl(selTotal)}</b></td>
                   </tr>
@@ -149,7 +150,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             </table>
           );
         })()}
-        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Selisih total hanya untuk teman. Setoran baru: catat sebagai pemasukan, jenis "Uang dari teman", pilih nama temannya.</div>
+        <div className="sub" style={{ fontSize: 10, paddingTop: 6 }}>Setoranmu dianggap sama dengan plan (bisa diubah di pengaturan trip: "Setoran saya"), baik uangmu dipegang sendiri atau dititip ke teman. Setoran baru: catat sebagai pemasukan, jenis "Uang dari teman", pilih nama temannya.</div>
       </div>
 
       <div className="seg" style={{ marginBottom: 8 }}>
@@ -420,6 +421,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
             <label>Mulai<input name="start_on" type="date" defaultValue={trip.start_on ?? ""} /></label>
             <label>Selesai<input name="end_on" type="date" defaultValue={trip.end_on ?? ""} /></label>
           </div>
+          <label>Setoran saya (Rp, kosong = sama dengan plan)<input name="kas_saya_setor" inputMode="numeric" defaultValue={trip.kas_saya_setor !== null && trip.kas_saya_setor !== undefined ? Math.round(Number(trip.kas_saya_setor)) : ""} placeholder="mis. 2670000" /></label>
           <label>Kas per orang (Rp)<input name="kas_per_orang" inputMode="numeric" defaultValue={Math.round(Number(trip.kas_per_orang ?? 0)) || ""} placeholder="mis. 2670000" /></label>
           <button className="btn outline">Simpan</button>
           <button className="btn link" formAction={hapusTrip} formNoValidate>Hapus trip (transaksi tetap ada)</button>

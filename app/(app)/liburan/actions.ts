@@ -60,7 +60,7 @@ export async function ubahTrip(fd: FormData) {
   const sb = await supabaseServer();
   const id = String(fd.get("id"));
   const name = String(fd.get("name") ?? "").trim();
-  await sb.from("trips").update({ ...(name ? { name } : {}), start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null, kas_per_orang: angka(fd.get("kas_per_orang")) }).eq("id", id);
+  await sb.from("trips").update({ ...(name ? { name } : {}), start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null, kas_per_orang: angka(fd.get("kas_per_orang")), kas_saya_setor: String(fd.get("kas_saya_setor") ?? "").trim() === "" ? null : angka(fd.get("kas_saya_setor")) }).eq("id", id);
   revalidatePath("/", "layout");
 }
 
