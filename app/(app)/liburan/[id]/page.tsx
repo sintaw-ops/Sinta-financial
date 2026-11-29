@@ -21,6 +21,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
     sb.from("transactions").select("trip_member_id,amount").eq("trip_id", id).eq("status", "validated").eq("direction", "masuk").eq("income_type", "pengembalian_patungan"),
     sb.from("trip_ledger").select("id,payer_member_id,occurred_on,item,trip_item_id,amount,split_with,note").eq("trip_id", id).order("occurred_on", { ascending: false }),
   ]);
+  const { data: pendingRaw } = await sb.from("transactions").select("id,merchant,amount,occurred_at,status,trip_item_id").eq("trip_id", id).eq("status", "pending").eq("direction", "keluar").order("occurred_at", { ascending: false });
+  const pend = pendingRaw ?? [];
   const L = ledger ?? [];
   const bagiAwalL = (l: { split_with: string[] | null }) => {
     const sw = l.split_with ?? [];
@@ -129,6 +131,19 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           {rows.filter((t) => !t.trip_item_id).map((t) => (
             <Link key={t.id} href={`/transaksi/${t.id}`} className="trow">
               <div><div style={{ fontSize: 12 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · ketuk untuk pilih pos</div></div>
+              <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {pend.length > 0 && (
+        <div className="card" style={{ padding: "12px 16px 8px", border: "1px solid var(--amber, #c98a00)" }}>
+          <div className="line" style={{ paddingBottom: 4 }}><h2>Belum divalidasi, belum dihitung</h2><h2>{rp(pend.reduce((a, t) => a + Number(t.amount), 0))}</h2></div>
+          <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Transaksi yang sudah kamu arahkan ke trip ini tetapi masih Pending. Tekan untuk membuka, lalu Validasi supaya masuk perhitungan.</div>
+          {pend.map((t) => (
+            <Link key={t.id} href={`/transaksi/${t.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
+              <div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.merchant ?? "Pengeluaran"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(t.occurred_at)} · {(items ?? []).find((i) => i.id === t.trip_item_id)?.label ?? "belum ada pos"}</div></div>
               <b style={{ fontSize: 12 }}>{rp(t.amount)}</b>
             </Link>
           ))}

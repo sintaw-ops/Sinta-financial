@@ -52,8 +52,7 @@ async function simpan(formData: FormData) {
   const { error } = await q;
   if (error) redirect(`/transaksi/${id}?e=` + encodeURIComponent(error.message));
   revalidatePath("/", "layout");
-  const { data: after } = await sb.from("transactions").select("status").eq("id", id).maybeSingle();
-  redirect(after?.status === "validated" ? "/" : "/inbox");
+  redirect(`/transaksi/${id}?ok=${aksi === "validasi" ? "validasi" : "simpan"}`);
 }
 
 async function tolak(formData: FormData) {
@@ -64,9 +63,9 @@ async function tolak(formData: FormData) {
   redirect("/inbox");
 }
 
-export default async function Edit({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string }> }) {
+export default async function Edit({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string; ok?: string }> }) {
   const { id } = await params;
-  const { e } = await searchParams;
+  const { e, ok } = await searchParams;
   const sb = await supabaseServer();
   const { data: t } = await sb.from("transactions").select("*").eq("id", id).maybeSingle();
   if (!t) notFound();
@@ -81,7 +80,8 @@ export default async function Edit({ params, searchParams }: { params: Promise<{
 
   return (
     <>
-      <div className="head"><h1>Edit transaksi</h1><Link href={t.status === "validated" ? "/" : "/inbox"} className="btn link">Batal</Link></div>
+      <div className="head"><h1>Edit transaksi</h1><Link href={t.status === "validated" ? "/" : "/inbox"} className="btn link">Tutup</Link></div>
+      {ok && !e && <p className="sub" style={{ color: "var(--teal)", fontWeight: 600, margin: "0 0 8px" }}>{ok === "validasi" ? "Tersimpan dan tervalidasi." : "Perubahan tersimpan."} Kamu tetap di halaman ini; tekan Tutup kalau sudah selesai.</p>}
       <form action={simpan} className="fgroup" style={{ gap: 12 }}>
         <input type="hidden" name="id" value={t.id} />
         <div className="chips">
