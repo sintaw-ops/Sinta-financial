@@ -99,7 +99,16 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                     <b style={{ fontSize: 12 }}>{rp(porsi(t))}{t.my_share !== null ? <span className="sub" style={{ fontWeight: 400 }}> dari {rp(t.amount)}</span> : null}</b>
                   </Link>
                 ))}
-                {list.length === 0 && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
+                {L.filter((l) => l.trip_item_id === i.id).map((l) => {
+                  const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
+                  return (
+                    <div key={l.id} className="trow">
+                      <div><div style={{ fontSize: 12 }}>{l.item}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on)} · {pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`} · edit di kartu "Dibayar tunai / dibayarin teman"</div></div>
+                      <b style={{ fontSize: 12 }}>{rp(porsiL(l))}{Math.round(porsiL(l)) !== Math.round(Number(l.amount)) ? <span className="sub" style={{ fontWeight: 400 }}> dari {rp(l.amount)}</span> : null}</b>
+                    </div>
+                  );
+                })}
+                {list.length === 0 && !L.some((l) => l.trip_item_id === i.id) && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
                 <form action={ubahPos} style={{ display: "grid", gap: 8, marginTop: 6 }}>
                   <input type="hidden" name="id" value={i.id} /><input type="hidden" name="trip_id" value={id} />
                   <input name="label" defaultValue={i.label} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Nama pos" />
