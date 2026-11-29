@@ -73,6 +73,36 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </div>
       </div>
 
+      <div className="card" style={{ padding: "12px 16px 8px" }}>
+        <div className="line" style={{ paddingBottom: 2 }}><h2>Kas grup</h2><h2>{rp(kembaliTeman)}</h2></div>
+        <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Uang yang dikumpulkan teman dan dipegang olehmu untuk pengeluaran bersama. Bukan pemasukan.</div>
+        {teman.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada anggota teman.</p>}
+        {teman.map((m) => {
+          const bagian = tagih(m.id) - hutang(m.id);
+          const setor = sudah(m.id);
+          const sel = bagian - setor;
+          const setoran = (balik ?? []).filter((b) => b.trip_member_id === m.id);
+          return (
+            <div key={m.id} style={{ borderTop: "1px solid var(--hair)", padding: "6px 0" }}>
+              <div className="line" style={{ fontSize: 12 }}><b>{m.name}</b><b style={{ color: sel > 0 ? "var(--red, #c0392b)" : "var(--teal)" }}>{Math.abs(Math.round(sel)) < 1 ? "pas" : sel > 0 ? `kurang ${rp(sel)}` : `sisa kas ${rp(-sel)}`}</b></div>
+              <div className="sub" style={{ fontSize: 10 }}>bagian pengeluaran {rp(bagian)} · setor {rp(setor)}</div>
+              {setoran.map((b) => (
+                <Link key={b.id} href={`/transaksi/${b.id}`} className="trow" style={{ color: "inherit", textDecoration: "none", padding: "3px 0" }}>
+                  <span className="sub" style={{ fontSize: 10 }}>Setor {tgl(b.occurred_at)}</span><span style={{ fontSize: 11 }}>+{rp(b.amount)}</span>
+                </Link>
+              ))}
+            </div>
+          );
+        })}
+        {teman.length > 0 && (
+          <div className="line" style={{ fontSize: 12, paddingTop: 6, borderTop: "1px solid var(--hair)" }}>
+            <b>{tagihTeman - potongTeman - kembaliTeman > 0 ? "Total masih kurang" : "Total sisa kas"}</b>
+            <b>{rp(Math.abs(tagihTeman - potongTeman - kembaliTeman))}</b>
+          </div>
+        )}
+        <div className="sub" style={{ fontSize: 10, padding: "4px 0 6px" }}>Setoran baru: catat sebagai pemasukan, pilih jenis "Pengembalian patungan" lalu pilih nama temannya.</div>
+      </div>
+
       <div className="seg" style={{ marginBottom: 8 }}>
         <Link href={`/liburan/${id}`} className={harian ? undefined : "on"}>Pos pengeluaran</Link>
         <Link href={`/liburan/${id}?tab=harian`} className={harian ? "on" : undefined}>Transaksi harian</Link>
