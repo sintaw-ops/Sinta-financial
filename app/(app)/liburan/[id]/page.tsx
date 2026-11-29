@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { rp, tgl } from "@/lib/format";
 import { porsi } from "@/lib/trip";
-import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapusAnggota, tambahLedger, hapusLedger, ubahLedger } from "../actions";
+import { tambahPos, ubahPos, hapusPos, ubahTrip, hapusTrip, tambahAnggota, hapusAnggota, tambahLedger, hapusLedger, ubahLedger, tambahWon } from "../actions";
 
 type Tx = { id: string; amount: number; my_share: number | null; split_with: string[] | null; merchant: string | null; occurred_at: string; trip_item_id: string | null; fund_sources: { label: string } | null };
 
@@ -14,17 +14,25 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
   const sb = await supabaseServer();
   const { data: trip } = await sb.from("trips").select("*").eq("id", id).maybeSingle();
   if (!trip) notFound();
-  const [{ data: items }, { data: txs }, { data: anggota }, { data: balik }, { data: ledger }] = await Promise.all([
+  const [{ data: items }, { data: txs }, { data: anggota }, { data: balik }, { data: ledger }, { data: wonRaw }] = await Promise.all([
     sb.from("trip_items").select("id,label,est_amount").eq("trip_id", id).order("sort").order("created_at"),
     sb.from("transactions").select("id,amount,my_share,split_with,merchant,occurred_at,trip_item_id,fund_sources(label)")
       .eq("trip_id", id).eq("status", "validated").eq("direction", "keluar").order("occurred_at", { ascending: false }),
     sb.from("trip_members").select("id,name,is_me").eq("trip_id", id).order("sort").order("created_at"),
     sb.from("transactions").select("id,trip_member_id,amount,merchant,occurred_at").eq("trip_id", id).eq("status", "validated").eq("direction", "masuk").eq("income_type", "pengembalian_patungan"),
-    sb.from("trip_ledger").select("id,payer_member_id,occurred_on,item,trip_item_id,amount,split_with,note").eq("trip_id", id).order("occurred_on", { ascending: false }),
+    sb.from("trip_ledger").select("id,payer_member_id,occurred_on,item,trip_item_id,amount,amount_won,split_with,note").eq("trip_id", id).order("occurred_on", { ascending: false }),
+    sb.from("trip_won").select("id,occurred_on,won,rupiah,sumber,note").eq("trip_id", id).order("occurred_on"),
   ]);
   const { data: pendingRaw } = await sb.from("transactions").select("id,merchant,amount,occurred_at,status,trip_item_id").eq("trip_id", id).eq("status", "pending").eq("direction", "keluar").order("occurred_at", { ascending: false });
   const pend = pendingRaw ?? [];
   const L = ledger ?? [];
+  const W = wonRaw ?? [];
+  const wonTukar = W.reduce((a, w) => a + Number(w.won), 0);
+  const rpTukar = W.reduce((a, w) => a + Number(w.rupiah), 0);
+  const kurs = wonTukar > 0 ? rpTukar / wonTukar : 0;
+  const wonPakai = L.reduce((a, l) => a + Number(l.amount_won ?? 0), 0);
+  const wonSisa = wonTukar - wonPakai;
+  const won = (n: number) => "₩" + Math.round(n).toLocaleString("id-ID");
   const bagiAwalL = (l: { split_with: string[] | null }) => {
     const sw = l.split_with ?? [];
     const meM = (anggota ?? []).find((m) => m.is_me);
@@ -123,7 +131,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           ...rows.map((t): E => ({ key: "t" + t.id, tgl: wib(t.occurred_at), judul: t.merchant ?? "Pengeluaran", sub: `${namaPos(t.trip_item_id)}${t.fund_sources ? ` · ${t.fund_sources.label}` : ""}`, nilai: porsi(t), dari: t.my_share !== null ? Number(t.amount) : undefined, href: `/transaksi/${t.id}` })),
           ...L.map((l): E => {
             const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
-            return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}`, nilai: porsiL(l), dari: Number(l.amount), href: `/liburan/${id}/ledger/${l.id}` };
+            return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}${Number(l.amount_won ?? 0) > 0 ? ` · ${won(Number(l.amount_won))}` : ""}`, nilai: porsiL(l), dari: Number(l.amount), href: `/liburan/${id}/ledger/${l.id}` };
           }),
           ...(balik ?? []).map((b): E => ({ key: "b" + b.id, tgl: wib(b.occurred_at), judul: b.merchant ?? "Uang dari teman", sub: `dari ${(anggota ?? []).find((m) => m.id === b.trip_member_id)?.name ?? "teman"} · bukan pengeluaran`, nilai: Number(b.amount), masuk: true, href: `/transaksi/${b.id}` })),
         ].sort((a, b) => a.tgl.localeCompare(b.tgl));
@@ -267,6 +275,39 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         </div>
       )}
 
+      {(W.length > 0 || wonPakai > 0) && (
+        <div className="card" style={{ padding: "12px 16px 8px" }}>
+          <div className="line" style={{ paddingBottom: 2 }}><h2>Uang tunai won</h2><h2 style={{ color: wonSisa < 0 ? "var(--red, #c0392b)" : undefined }}>{wonSisa < 0 ? "kurang " : "sisa "}{won(Math.abs(wonSisa))}</h2></div>
+          <div className="sub" style={{ fontSize: 10, paddingBottom: 6 }}>Ditukar {won(wonTukar)} (Rp{Math.round(rpTukar).toLocaleString("id-ID")}{kurs > 0 ? ` · kurs rata-rata ${kurs.toLocaleString("id-ID", { maximumFractionDigits: 2 })}` : ""}) · terpakai {won(wonPakai)}{wonSisa > 0 && kurs > 0 ? ` · sisa setara ${rp(wonSisa * kurs)}` : ""}</div>
+          <div className="flabel" style={{ paddingTop: 4 }}>Dari mana</div>
+          {W.map((w) => (
+            <Link key={w.id} href={`/liburan/${id}/won/${w.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
+              <div><div style={{ fontSize: 12 }}>{w.sumber ?? "Penukaran won"}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(w.occurred_on + "T12:00:00+07:00")} · keluar {rp(w.rupiah)}</div></div>
+              <b style={{ fontSize: 12, color: "var(--teal)" }}>+{won(Number(w.won))}</b>
+            </Link>
+          ))}
+          <div className="flabel" style={{ paddingTop: 8 }}>Habis ke mana</div>
+          {L.filter((l) => Number(l.amount_won ?? 0) > 0).map((l) => (
+            <Link key={l.id} href={`/liburan/${id}/ledger/${l.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
+              <div><div style={{ fontSize: 12 }}>{l.item}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on + "T12:00:00+07:00")} · {rp(l.amount)}</div></div>
+              <b style={{ fontSize: 12 }}>−{won(Number(l.amount_won))}</b>
+            </Link>
+          ))}
+          {wonPakai === 0 && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada belanja won. Isi "Nominal won" saat mencatat tunai di kartu di bawah.</p>}
+          <details className="opsi">
+            <summary>Tambah penukaran ▾</summary>
+            <form action={tambahWon} style={{ display: "grid", gap: 8, paddingTop: 6 }}>
+              <input type="hidden" name="trip_id" value={id} />
+              <input name="won" inputMode="numeric" placeholder="Won yang didapat" className="fselect" required style={{ width: "100%" }} />
+              <input name="rupiah" inputMode="numeric" placeholder="Rupiah yang keluar" className="fselect" required style={{ width: "100%" }} />
+              <input name="sumber" placeholder="Sumber (mis. transfer ke Thesya)" className="fselect" style={{ width: "100%" }} />
+              <input name="tanggal" type="date" required />
+              <button className="btn outline block">Simpan</button>
+            </form>
+          </details>
+        </div>
+      )}
+
       <div className="card" style={{ padding: "12px 16px 8px" }}>
         <h2 style={{ paddingBottom: 6 }}>Dibayar tunai / dibayarin teman</h2>
         {L.length === 0 && <p className="sub" style={{ margin: "0 0 8px" }}>Belum ada. Untuk pengeluaran yang tidak lewat rekeningmu.</p>}
@@ -287,7 +328,8 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           <form action={tambahLedger} style={{ display: "grid", gap: 8, paddingTop: 6 }}>
             <input type="hidden" name="trip_id" value={id} />
             <input name="item" placeholder="Item (mis. Makan malam)" className="fselect" required style={{ width: "100%" }} />
-            <input name="amount" inputMode="numeric" placeholder="Nominal Rp" className="fselect" required style={{ width: "100%" }} />
+            <input name="amount" inputMode="numeric" placeholder="Nominal Rp (kosongkan bila isi won)" className="fselect" style={{ width: "100%" }} />
+            <input name="won" inputMode="numeric" placeholder="Nominal won (opsional)" className="fselect" style={{ width: "100%" }} />
             <select name="payer" required defaultValue="" className="fselect" style={{ width: "100%" }}>
               <option value="" disabled>Dibayar oleh…</option>
               {(anggota ?? []).map((m) => <option key={m.id} value={m.id}>{m.is_me ? "Saya (tunai)" : m.name}</option>)}

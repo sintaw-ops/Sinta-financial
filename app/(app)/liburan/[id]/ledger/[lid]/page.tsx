@@ -8,7 +8,7 @@ export default async function EditLedger({ params, searchParams }: { params: Pro
   const { e, ok } = await searchParams;
   const sb = await supabaseServer();
   const [{ data: l }, { data: anggota }, { data: items }] = await Promise.all([
-    sb.from("trip_ledger").select("id,trip_id,payer_member_id,occurred_on,item,trip_item_id,amount,split_with,note").eq("id", lid).eq("trip_id", id).maybeSingle(),
+    sb.from("trip_ledger").select("id,trip_id,payer_member_id,occurred_on,item,trip_item_id,amount,amount_won,split_with,note").eq("id", lid).eq("trip_id", id).maybeSingle(),
     sb.from("trip_members").select("id,name,is_me").eq("trip_id", id).order("sort").order("created_at"),
     sb.from("trip_items").select("id,label").eq("trip_id", id).order("sort").order("created_at"),
   ]);
@@ -27,6 +27,7 @@ export default async function EditLedger({ params, searchParams }: { params: Pro
         <label className="nominal">Nominal (Rp)
           <input name="amount" type="text" inputMode="numeric" defaultValue={Math.round(Number(l.amount))} required />
         </label>
+        <label className="fgroup"><span className="flabel">Nominal won (kalau dibayar pakai won tunai)</span><input name="won" type="text" inputMode="numeric" defaultValue={l.amount_won ? Math.round(Number(l.amount_won)) : ""} placeholder="mis. 12000" /></label>
         <div className="fgrid">
           <label>Keterangan<input name="item" type="text" defaultValue={l.item} required /></label>
           <label>Tanggal<input name="tanggal" type="date" defaultValue={l.occurred_on} required /></label>
