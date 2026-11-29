@@ -86,7 +86,7 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
           ...rows.map((t): E => ({ key: "t" + t.id, tgl: wib(t.occurred_at), judul: t.merchant ?? "Pengeluaran", sub: `${namaPos(t.trip_item_id)}${t.fund_sources ? ` · ${t.fund_sources.label}` : ""}`, nilai: porsi(t), dari: t.my_share !== null ? Number(t.amount) : undefined, href: `/transaksi/${t.id}` })),
           ...L.map((l): E => {
             const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
-            return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}`, nilai: porsiL(l), dari: Number(l.amount) };
+            return { key: "l" + l.id, tgl: l.occurred_on, judul: l.item, sub: `${namaPos(l.trip_item_id)} · ${pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}`, nilai: porsiL(l), dari: Number(l.amount), href: `/liburan/${id}/ledger/${l.id}` };
           }),
           ...(balik ?? []).map((b): E => ({ key: "b" + b.id, tgl: wib(b.occurred_at), judul: b.merchant ?? "Setoran patungan", sub: `dari ${(anggota ?? []).find((m) => m.id === b.trip_member_id)?.name ?? "teman"} · bukan pengeluaran`, nilai: Number(b.amount), masuk: true, href: `/transaksi/${b.id}` })),
         ].sort((a, b) => a.tgl.localeCompare(b.tgl));
@@ -166,28 +166,35 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
                 {L.filter((l) => l.trip_item_id === i.id).map((l) => {
                   const pb = (anggota ?? []).find((m) => m.id === l.payer_member_id);
                   return (
-                    <div key={l.id} className="trow">
-                      <div><div style={{ fontSize: 12 }}>{l.item}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on)} · {pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`} · edit di kartu "Dibayar tunai / dibayarin teman"</div></div>
+                    <Link key={l.id} href={`/liburan/${id}/ledger/${l.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
+                      <div><div style={{ fontSize: 12 }}>{l.item}</div><div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on)} · {pb?.is_me ? "tunai olehmu" : `dibayarin ${pb?.name ?? "teman"}`}</div></div>
                       <b style={{ fontSize: 12 }}>{rp(porsiL(l))}{Math.round(porsiL(l)) !== Math.round(Number(l.amount)) ? <span className="sub" style={{ fontWeight: 400 }}> dari {rp(l.amount)}</span> : null}</b>
-                    </div>
+                    </Link>
                   );
                 })}
                 {list.length === 0 && !L.some((l) => l.trip_item_id === i.id) && <p className="sub" style={{ fontSize: 10, margin: "0 0 6px" }}>Belum ada transaksi di pos ini.</p>}
-                <form action={ubahPos} style={{ display: "grid", gap: 8, marginTop: 6 }}>
-                  <input type="hidden" name="id" value={i.id} /><input type="hidden" name="trip_id" value={id} />
-                  <input name="label" defaultValue={i.label} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Nama pos" />
-                  <input name="est_amount" inputMode="numeric" defaultValue={Math.round(Number(i.est_amount))} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Estimasi (Rp)" placeholder="Estimasi Rp" />
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                    <button className="btn outline" style={{ width: "100%" }}>Simpan</button>
-                    <button className="btn link" formAction={hapusPos} formNoValidate style={{ width: "100%" }}>Hapus pos</button>
-                  </div>
-                </form>
               </div>
             </details>
           );
         })}
         {tanpaPos > 0 && (
           <div className="trow"><span style={{ fontSize: 12, fontWeight: 600 }}>Belum masuk pos</span><b style={{ fontSize: 12 }}>{rp(tanpaPos)}</b></div>
+        )}
+        {(items ?? []).length > 0 && (
+          <details className="opsi" style={{ borderTop: "1px solid var(--hair)", paddingTop: 8 }}>
+            <summary>Atur nama pos &amp; estimasi ▾</summary>
+            {(items ?? []).map((i) => (
+              <form key={i.id} action={ubahPos} style={{ display: "grid", gap: 6, padding: "8px 0", borderTop: "1px solid var(--hair)" }}>
+                <input type="hidden" name="id" value={i.id} /><input type="hidden" name="trip_id" value={id} />
+                <input name="label" defaultValue={i.label} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Nama pos" />
+                <input name="est_amount" inputMode="numeric" defaultValue={Math.round(Number(i.est_amount))} className="fselect" style={{ width: "100%", minWidth: 0 }} aria-label="Estimasi (Rp)" placeholder="Estimasi Rp" />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <button className="btn outline" style={{ width: "100%" }}>Simpan</button>
+                  <button className="btn link" formAction={hapusPos} formNoValidate style={{ width: "100%" }}>Hapus pos</button>
+                </div>
+              </form>
+            ))}
+          </details>
         )}
         <form action={tambahPos} style={{ display: "grid", gap: 8, padding: "12px 0 8px", borderTop: "1px solid var(--hair)" }}>
           <input type="hidden" name="trip_id" value={id} />
@@ -229,42 +236,13 @@ export default async function TripDetail({ params, searchParams }: { params: Pro
         {L.map((l) => {
           const pembayar = (anggota ?? []).find((m) => m.id === l.payer_member_id);
           return (
-            <div key={l.id} style={{ borderBottom: "1px solid rgba(27,26,23,.06)", paddingBottom: 6 }}>
-              <div className="trow" style={{ borderBottom: 0 }}>
+            <Link key={l.id} href={`/liburan/${id}/ledger/${l.id}`} className="trow" style={{ color: "inherit", textDecoration: "none" }}>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>{l.item}</div>
                 <div className="sub" style={{ fontSize: 10 }}>{tgl(l.occurred_on)} · dibayar {pembayar?.is_me ? "tunai olehmu" : pembayar?.name}{porsiL(l) ? ` · porsiku ${rp(porsiL(l))}` : ""}</div>
               </div>
-              <form action={hapusLedger} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <b style={{ fontSize: 12 }}>{rp(l.amount)}</b>
-                <input type="hidden" name="id" value={l.id} /><input type="hidden" name="trip_id" value={id} />
-                <button className="btn link" aria-label={`Hapus ${l.item}`}>Hapus</button>
-              </form>
-              </div>
-              <details className="opsi" style={{ width: "100%" }}>
-                <summary>Edit ▾</summary>
-                <form action={ubahLedger} style={{ display: "grid", gap: 8, paddingTop: 6 }}>
-                  <input type="hidden" name="trip_id" value={id} /><input type="hidden" name="id" value={l.id} />
-                  <input name="item" defaultValue={l.item} className="fselect" required style={{ width: "100%" }} />
-                  <input name="amount" inputMode="numeric" defaultValue={Math.round(Number(l.amount))} className="fselect" required style={{ width: "100%" }} />
-                  <select name="payer" required defaultValue={l.payer_member_id} className="fselect" style={{ width: "100%" }}>
-                    {(anggota ?? []).map((m) => <option key={m.id} value={m.id}>{m.is_me ? "Saya (tunai)" : m.name}</option>)}
-                  </select>
-                  <select name="bagi" defaultValue={bagiAwalL(l)} className="fselect" style={{ width: "100%" }}>
-                    <option value="rata">Dibagi sama rata semua anggota</option>
-                    <option value="saya">Hanya untuk saya</option>
-                    {(anggota ?? []).filter((m) => !m.is_me).map((m) => <option key={m.id} value={`m:${m.id}`}>Hanya untuk {m.name}</option>)}
-                  </select>
-                  <select name="trip_item_id" defaultValue={l.trip_item_id ?? ""} className="fselect" style={{ width: "100%" }}>
-                    <option value="">Pos: belum dipilih</option>
-                    {(items ?? []).map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
-                  </select>
-                  <input name="tanggal" type="date" defaultValue={l.occurred_on} required />
-                  <input name="note" defaultValue={l.note ?? ""} placeholder="Catatan" className="fselect" style={{ width: "100%" }} />
-                  <button className="btn outline block">Simpan perubahan</button>
-                </form>
-              </details>
-            </div>
+              <b style={{ fontSize: 12 }}>{rp(l.amount)}</b>
+            </Link>
           );
         })}
         <details className="opsi">

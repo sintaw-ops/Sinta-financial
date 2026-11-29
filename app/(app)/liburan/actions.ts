@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 
 const angka = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/\D/g, "")) || 0;
@@ -18,7 +18,7 @@ export async function buatTrip(fd: FormData) {
   await sb.from("trip_members").insert({ trip_id: data.id, name: "Saya", is_me: true, sort: 0 });
   const POS = ["Tiket pesawat", "Hotel", "Makan", "Transport lokal", "Tiket & aktivitas", "Belanja", "Oleh-oleh", "Lain-lain"];
   await sb.from("trip_items").insert(POS.map((label, sort) => ({ trip_id: data.id, label, est_amount: 0, sort })));
-  revalidatePath("/liburan");
+  revalidatePath("/", "layout");
   redirect(`/liburan/${data.id}`);
 }
 
@@ -30,7 +30,7 @@ export async function tambahPos(fd: FormData) {
   const { count } = await sb.from("trip_items").select("id", { count: "exact", head: true }).eq("trip_id", trip_id);
   const { error } = await sb.from("trip_items").insert({ trip_id, label, est_amount: angka(fd.get("est_amount")), sort: count ?? 0 });
   if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
   redirect(`/liburan/${trip_id}`);
 }
 
@@ -39,14 +39,14 @@ export async function ubahPos(fd: FormData) {
   const trip_id = String(fd.get("trip_id"));
   const label = String(fd.get("label") ?? "").trim();
   await sb.from("trip_items").update({ ...(label ? { label } : {}), est_amount: angka(fd.get("est_amount")) }).eq("id", String(fd.get("id")));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
 }
 
 export async function hapusPos(fd: FormData) {
   const sb = await supabaseServer();
   const trip_id = String(fd.get("trip_id"));
   await sb.from("trip_items").delete().eq("id", String(fd.get("id")));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
 }
 
 export async function ubahTrip(fd: FormData) {
@@ -54,14 +54,14 @@ export async function ubahTrip(fd: FormData) {
   const id = String(fd.get("id"));
   const name = String(fd.get("name") ?? "").trim();
   await sb.from("trips").update({ ...(name ? { name } : {}), start_on: (fd.get("start_on") as string) || null, end_on: (fd.get("end_on") as string) || null }).eq("id", id);
-  revalidatePath(`/liburan/${id}`);
-  revalidatePath("/liburan");
+  revalidatePath("/", "layout");
+  revalidatePath("/", "layout");
 }
 
 export async function hapusTrip(fd: FormData) {
   const sb = await supabaseServer();
   await sb.from("trips").delete().eq("id", String(fd.get("id")));
-  revalidatePath("/liburan");
+  revalidatePath("/", "layout");
   redirect("/liburan");
 }
 
@@ -73,7 +73,7 @@ export async function tambahAnggota(fd: FormData) {
   const { count } = await sb.from("trip_members").select("id", { count: "exact", head: true }).eq("trip_id", trip_id);
   const { error } = await sb.from("trip_members").insert(nama.map((name, i) => ({ trip_id, name, is_me: false, sort: (count ?? 0) + i })));
   if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
   redirect(`/liburan/${trip_id}`);
 }
 
@@ -81,7 +81,7 @@ export async function hapusAnggota(fd: FormData) {
   const sb = await supabaseServer();
   const trip_id = String(fd.get("trip_id"));
   await sb.from("trip_members").delete().eq("id", String(fd.get("id"))).eq("is_me", false);
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
 }
 
 export async function tambahLedger(fd: FormData) {
@@ -101,7 +101,7 @@ export async function tambahLedger(fd: FormData) {
     trip_item_id: (fd.get("trip_item_id") as string) || null, note: (fd.get("note") as string) || null,
   });
   if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
   redirect(`/liburan/${trip_id}`);
 }
 
@@ -109,7 +109,8 @@ export async function hapusLedger(fd: FormData) {
   const sb = await supabaseServer();
   const trip_id = String(fd.get("trip_id"));
   await sb.from("trip_ledger").delete().eq("id", String(fd.get("id")));
-  revalidatePath(`/liburan/${trip_id}`);
+  revalidatePath("/", "layout");
+  redirect(`/liburan/${trip_id}`);
 }
 
 export async function ubahLedger(fd: FormData) {
@@ -120,7 +121,7 @@ export async function ubahLedger(fd: FormData) {
   const amount = angka(fd.get("amount"));
   const payer = String(fd.get("payer") ?? "");
   const tanggal = String(fd.get("tanggal") ?? "");
-  if (!item || !amount || !payer || !tanggal) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent("Isi item, nominal, pembayar, dan tanggal."));
+  if (!item || !amount || !payer || !tanggal) redirect(`/liburan/${trip_id}/ledger/${id}?e=` + encodeURIComponent("Isi item, nominal, pembayar, dan tanggal."), RedirectType.replace);
   const { data: ms } = await sb.from("trip_members").select("id,is_me").eq("trip_id", trip_id);
   const me = (ms ?? []).find((m) => m.is_me);
   const bagi = String(fd.get("bagi") ?? "rata");
@@ -129,7 +130,7 @@ export async function ubahLedger(fd: FormData) {
     payer_member_id: payer, occurred_on: tanggal, item, amount, split_with,
     trip_item_id: (fd.get("trip_item_id") as string) || null, note: (fd.get("note") as string) || null,
   }).eq("id", id);
-  if (error) redirect(`/liburan/${trip_id}?e=` + encodeURIComponent(error.message));
-  revalidatePath(`/liburan/${trip_id}`);
-  redirect(`/liburan/${trip_id}`);
+  if (error) redirect(`/liburan/${trip_id}/ledger/${id}?e=` + encodeURIComponent(error.message), RedirectType.replace);
+  revalidatePath("/", "layout");
+  redirect(`/liburan/${trip_id}/ledger/${id}?ok=1`, RedirectType.replace);
 }
