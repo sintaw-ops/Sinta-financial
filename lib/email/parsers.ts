@@ -134,6 +134,32 @@ function jagoTransfer(t: string): Parsed | null {
   };
 }
 
+/** Jago "Kamu baru saja mengirimkan uang" (bayar QRIS / merchant, mis. ShopeePay).
+ *  Format beda dari transfer: "Dari" hanya nomor rekening, ada Acquirer, Lokasi Merchant, Tip. */
+function jagoQris(t: string): Parsed | null {
+  if (!/Kamu baru saja mengirimkan uang/i.test(t)) return null;
+  if (!/Status Transaksi\s+Berhasil/i.test(t)) return null;
+  const m = t.match(
+    /Ringkasan transaksi\s+Dari\s+(\d+)\s+Ke\s+(.+?)\s+(\d{10,})\s+Jumlah\s+Rp\s?([\d.]+)\s+Tanggal Transaksi\s+(\d{1,2})\s+(\w+)\s+(\d{4}),?\s+(\d{2}):(\d{2})/i
+  );
+  if (!m) return null;
+  const iso = wib(m[5], m[6], m[7], m[8], m[9]);
+  const amount = rpID(m[4]);
+  if (!iso || !(amount > 0)) return null;
+  const acquirer = t.match(/Nama Acquirer\s+(.+?)\s+Lokasi Merchant/i)?.[1].trim();
+  const lokasi = t.match(/Lokasi Merchant\s+(.+?)\s+ID Terminal/i)?.[1].trim();
+  const tip = Number((t.match(/Jumlah Tip\s+Rp\s?([\d.]+)/i)?.[1] ?? "0").replace(/\./g, ""));
+  return {
+    bank: "jago",
+    direction: "keluar",
+    amount,
+    occurredAt: iso,
+    merchant: m[2].trim(),
+    note: ["QRIS", acquirer, lokasi, tip > 0 ? `tip Rp${tip.toLocaleString("id-ID")}` : null].filter(Boolean).join(" · "),
+    dedupeKey: "jagoq:" + hash(m[1], m[3], amount, iso),
+  };
+}
+
 /** Jenius "Credit Card Transaction Notification". */
 function jeniusCc(t: string): Parsed | null {
   if (!/Jenius Credit Card/i.test(t) || !/Merchant:/i.test(t)) return null;
@@ -217,5 +243,5 @@ function jeniusBill(t: string, ctx?: Ctx): Parsed | null {
 
 export function parseEmail(rawText: string, ctx?: Ctx): Parsed | null {
   const t = collapse(rawText);
-  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusBill(t, ctx) ?? jeniusCc(t);
+  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoQris(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusBill(t, ctx) ?? jeniusCc(t);
 }

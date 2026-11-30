@@ -173,6 +173,44 @@ ok("Jago via Mitra GoPay", () => {
   assert.equal(p.saranJam, true);
 });
 
+const jagoQr = (ke: string, nmid: string, jml: string, tgl: string, acq: string, lok: string) => `
+Halo Sinta Wulandari,
+Terima kasih sudah bertransaksi dengan Jago! Kamu baru saja mengirimkan uang, berikut rinciannya:
+Ringkasan transaksi
+Dari 100000000001
+Ke ${ke} ${nmid}
+Jumlah ${jml}
+Tanggal Transaksi ${tgl} WIB
+Status Transaksi Berhasil
+Nama Acquirer ${acq}
+Lokasi Merchant ${lok}
+ID Terminal A01
+PAN Nasabah 9360000000000000000
+Jumlah Tip Rp 0
+`;
+
+ok("Jago QRIS ke merchant (format 'mengirimkan uang')", () => {
+  const p = parseEmail(jagoQr("TOKO BUAH CONTOH", "936000000000000001", "Rp 62.000", "30 November 2026, 11:35", "Bank Mandiri", "Berau (Kab)"))!;
+  assert.equal(p.bank, "jago");
+  assert.equal(p.direction, "keluar");
+  assert.equal(p.amount, 62000);
+  assert.equal(p.merchant, "TOKO BUAH CONTOH");
+  assert.equal(p.occurredAt, "2026-11-30T11:35:00+07:00");
+  assert.match(p.note ?? "", /Bank Mandiri/);
+});
+
+ok("Jago QRIS ShopeePay", () => {
+  const p = parseEmail(jagoQr("Shopee Indonesia", "936000000000000002", "Rp 131.960", "29 November 2026, 17:15", "ShopeePay", "KOTA JAKARTA SE"))!;
+  assert.equal(p.amount, 131960);
+  assert.equal(p.merchant, "Shopee Indonesia");
+  assert.equal(p.occurredAt, "2026-11-29T17:15:00+07:00");
+});
+
+ok("Jago QRIS gagal tidak dicatat", () => {
+  const txt = jagoQr("TOKO CONTOH", "936000000000000003", "Rp 10.000", "30 November 2026, 09:00", "Bank Mandiri", "Berau (Kab)").replace("Berhasil", "Gagal");
+  assert.equal(parseEmail(txt), null);
+});
+
 ok("dedupe key stabil untuk email yang sama", () => {
   assert.equal(parseEmail(jenius)!.dedupeKey, parseEmail(jenius)!.dedupeKey);
 });
