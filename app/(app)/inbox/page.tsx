@@ -173,11 +173,14 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
           <h1>Inbox</h1>
           <div className="sub">{semua?.length ?? 0} Pending{terakhir && <> · diperbarui {terakhir}</>}</div>
         </div>
-        {conn ? (
-          <RefreshEmail aksi={segarkan} />
-        ) : (
-          <a className="btn pill" style={{ height: 44 }} href="/api/gmail/connect">Hubungkan Gmail</a>
-        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <Link href="/riwayat" className="btn pill" style={{ height: 44, display: "inline-flex", alignItems: "center" }}>Riwayat</Link>
+          {conn ? (
+            <RefreshEmail aksi={segarkan} />
+          ) : (
+            <a className="btn pill" style={{ height: 44 }} href="/api/gmail/connect">Hubungkan Gmail</a>
+          )}
+        </div>
       </div>
       {conn && <div className="sub">Gmail {conn.email}</div>}
       {sync && <div className="note-warn">{sync}</div>}
