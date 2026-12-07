@@ -20,6 +20,7 @@ export async function middleware(req: NextRequest) {
     }
   );
   const { data } = await supabase.auth.getUser();
+  if (req.nextUrl.pathname === "/privacy") return res; // publik: syarat Google untuk publish OAuth
   const isLogin = req.nextUrl.pathname.startsWith("/login");
   if (!data.user && !isLogin) {
     return NextResponse.redirect(new URL("/login", req.url));
