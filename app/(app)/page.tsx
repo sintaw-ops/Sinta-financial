@@ -233,10 +233,14 @@ export default async function Beranda() {
         <div className="line" style={{ paddingBottom: 6 }}><h2>Uang masuk, ke mana?</h2><span className="sub">periode ini</span></div>
         <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>Pemasukan riil</b><b>{rp(pemasukan)}</b></div>
         <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
-          <b>Total pengeluaran</b>
-          <b>{rp(jml(dalamBudget) + jml(luarBudget))} <span className="sub">· {Math.round(pctMasuk(jml(dalamBudget) + jml(luarBudget)))}%</span></b>
+          <b style={{ fontWeight: 600 }}>Total pengeluaran</b>
+          <b>− {rp(jml(dalamBudget) + jml(luarBudget))}</b>
         </div>
-        <div className="sub" style={{ fontSize: 10 }}>Budget bulanan + di luar budget</div>
+        <div className="line" style={{ fontSize: 12, padding: "8px 0", margin: "6px 0", borderTop: "1px solid var(--hair)", borderBottom: "1px solid var(--hair)" }}>
+          <b>Pemasukan − pengeluaran</b>
+          <b style={{ color: pemasukan >= jml(dalamBudget) + jml(luarBudget) ? "var(--teal)" : "var(--red)" }}>{rp(pemasukan - jml(dalamBudget) - jml(luarBudget))}</b>
+        </div>
+        <div className="sub" style={{ fontSize: 10 }}>Rincian ke mana uangnya:</div>
         {[
           { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
           { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
