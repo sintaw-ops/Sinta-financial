@@ -92,7 +92,11 @@ export default async function Beranda() {
     .eq("status", "validated").eq("direction", "transfer").not("counter_account_id", "is", null)
     .gte("occurred_at", awal).lte("occurred_at", akhir);
   const darurat = new Set((accs ?? []).filter((a) => a.is_emergency_fund).map((a) => a.id));
-  const keDarurat = (pindah ?? []).filter((t) => darurat.has(t.counter_account_id as string) && !darurat.has(t.account_id as string)).reduce((a, t) => a + Number(t.amount), 0);
+  // bersih: yang masuk dana darurat dikurangi yang ditarik lagi (negatif = lebih banyak ditarik)
+  const keDarurat = (pindah ?? []).reduce((a, t) => {
+    const ke = darurat.has(t.counter_account_id as string), dari = darurat.has(t.account_id as string);
+    return a + (ke === dari ? 0 : ke ? Number(t.amount) : -Number(t.amount));
+  }, 0);
   // bayar tagihan kartu kredit: uang kas yang keluar, menutup belanja kartu periode lalu (tidak dihitung sebagai pengeluaran baru)
   const kartu = new Set((accs ?? []).filter((a) => a.kind === "kartu_kredit").map((a) => a.id));
   const bayarTransfer = (pindah ?? []).filter((t) => kartu.has(t.counter_account_id as string));
@@ -241,15 +245,20 @@ export default async function Beranda() {
       <div className="card" style={{ padding: "12px 16px 8px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Uang masuk, ke mana?</h2><span className="sub">periode ini</span></div>
         <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>Pemasukan riil</b><b>{rp(pemasukan)}</b></div>
+        <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
+          <b>Total pengeluaran</b>
+          <b>{rp(jml(dalamBudget) + jml(luarBudget))} <span className="sub">· {Math.round(pctMasuk(jml(dalamBudget) + jml(luarBudget)))}%</span></b>
+        </div>
+        <div className="sub" style={{ fontSize: 10 }}>Budget bulanan + di luar budget</div>
         {[
           { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
           { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
           { l: "Bayar kartu kredit", v: bayarKartu, c: "#6b4aa3", n: "tagihan belanja periode lalu" },
           { l: "Pembelian aset", v: totalBeli, c: "#8A5A00", n: "" },
-          { l: "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: "" },
+          { l: keDarurat < 0 ? "Diambil dari dana darurat" : "Ditabung ke dana darurat", v: keDarurat, c: "#3b6fb6", n: keDarurat < 0 ? "menambah sisa" : "bersih, setelah dikurangi yang ditarik" },
         ].map((r) => (
           <div key={r.l} className="crow">
-            <div className="line" style={{ fontSize: 12, alignItems: "baseline", gap: 8 }}><span style={{ minWidth: 0 }}>{r.l}{r.n && <span className="sub" style={{ display: "block", fontSize: 10 }}>{r.n}</span>}</span><b style={{ fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>{rp(r.v)} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
+            <div className="line" style={{ fontSize: 12, alignItems: "baseline", gap: 8 }}><span style={{ minWidth: 0 }}>{r.l}{r.n && <span className="sub" style={{ display: "block", fontSize: 10 }}>{r.n}</span>}</span><b style={{ fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>{rp(Math.abs(r.v))} <span className="sub">· {Math.round(pctMasuk(r.v))}%</span></b></div>
             <div className="bar"><i style={{ width: pctMasuk(r.v) + "%", background: r.c }} /></div>
           </div>
         ))}
