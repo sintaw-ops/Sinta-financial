@@ -171,6 +171,23 @@ export default async function Beranda() {
         </div>
       </div>
 
+      <div className="card" style={{ padding: "12px 16px 8px" }}>
+        <div className="line" style={{ paddingBottom: 6 }}>
+          <h2>Sisa uang di rekening</h2>
+          <h2>{rp(kasInfo.accs.filter((a) => a.kind !== "kartu_kredit").reduce((x, a) => x + (kasInfo.saldo.get(a.id) ?? 0), 0))}</h2>
+        </div>
+        {kasInfo.accs.map((a) => {
+          const v = kasInfo.saldo.get(a.id) ?? 0;
+          const cc = a.kind === "kartu_kredit";
+          return (
+            <div key={a.id} className="trow">
+              <span style={{ fontSize: 12 }}>{a.name}{cc ? " (tagihan, belum dikurangkan)" : a.is_emergency_fund ? " (dana darurat)" : ""}</span>
+              <b style={{ fontSize: 12, color: v < 0 ? "var(--red)" : undefined }}>{rp(v)}</b>
+            </div>
+          );
+        })}
+        <Link href="/aset/saldo" className="sub" style={{ display: "block", paddingTop: 6, fontWeight: 700, color: "var(--teal)" }}>Cocokkan saldo ›</Link>
+      </div>
 
       {aset(totalAset)}
 
