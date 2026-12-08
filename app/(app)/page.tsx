@@ -117,7 +117,9 @@ export default async function Beranda() {
   const rDalam = perNama(dalamBudget), rLuar = perNama(luarBudget), rBonus = perNama(dariBonus);
   // belanja pakai kartu periode ini belum mengeluarkan uang kas sampai tagihannya dibayar
   const belanjaKartu = jml([...dalamBudget, ...luarBudget].filter((t) => kartu.has(t.account_id)));
-  const sisaUang = pemasukan - (jml(dalamBudget) + jml(luarBudget) - belanjaKartu) - totalBeli - keDarurat - bayarKartu;
+  // total semua baris "ke mana": budget + di luar budget + bayar kartu + aset + dana darurat
+  const totalKeluar = jml(dalamBudget) + jml(luarBudget) + bayarKartu + totalBeli + keDarurat;
+  const sisaUang = pemasukan - totalKeluar;
   const pctMasuk = (v: number) => (pemasukan > 0 ? Math.max(0, Math.min(100, (v / pemasukan) * 100)) : 0);
 
   const msHari = 86_400_000;
@@ -232,15 +234,6 @@ export default async function Beranda() {
       <div className="card" style={{ padding: "12px 16px 8px" }}>
         <div className="line" style={{ paddingBottom: 6 }}><h2>Uang masuk, ke mana?</h2><span className="sub">periode ini</span></div>
         <div className="line" style={{ fontSize: 12 }}><b style={{ fontWeight: 600 }}>Pemasukan riil</b><b>{rp(pemasukan)}</b></div>
-        <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
-          <b style={{ fontWeight: 600 }}>Total pengeluaran</b>
-          <b>− {rp(jml(dalamBudget) + jml(luarBudget))}</b>
-        </div>
-        <div className="line" style={{ fontSize: 12, padding: "8px 0", margin: "6px 0", borderTop: "1px solid var(--hair)", borderBottom: "1px solid var(--hair)" }}>
-          <b>Pemasukan − pengeluaran</b>
-          <b style={{ color: pemasukan >= jml(dalamBudget) + jml(luarBudget) ? "var(--teal)" : "var(--red)" }}>{rp(pemasukan - jml(dalamBudget) - jml(luarBudget))}</b>
-        </div>
-        <div className="sub" style={{ fontSize: 10 }}>Rincian ke mana uangnya:</div>
         {[
           { l: "Budget bulanan", v: jml(dalamBudget), c: "var(--teal)", n: "" },
           { l: "Di luar budget", v: jml(luarBudget), c: "#B3261E", n: rLuar.map(([k]) => k).join(", ") },
@@ -254,11 +247,15 @@ export default async function Beranda() {
           </div>
         ))}
         <div className="line" style={{ fontSize: 12, paddingTop: 8, borderTop: "1px solid var(--hair)", marginTop: 6 }}>
-          <b>{sisaUang >= 0 ? "Sisa belum dialokasikan" : "Melebihi pemasukan periode ini"}</b>
+          <b>Total pengeluaran</b>
+          <b>{rp(totalKeluar)}</b>
+        </div>
+        <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
+          <b>{sisaUang >= 0 ? "Pemasukan − total pengeluaran" : "Melebihi pemasukan periode ini"}</b>
           <b style={{ color: sisaUang >= 0 ? "var(--teal)" : "var(--red)" }}>{rp(Math.abs(sisaUang))}</b>
         </div>
         {belanjaKartu > 0 && (
-          <div className="sub" style={{ fontSize: 10, paddingTop: 4 }}>Belanja pakai kartu {rp(belanjaKartu)} sudah masuk Budget bulanan tapi belum mengeluarkan uang, jadi tidak mengurangi sisa sampai tagihannya dibayar.</div>
+          <div className="sub" style={{ fontSize: 10, paddingTop: 4 }}>Belanja pakai kartu {rp(belanjaKartu)} ikut terhitung di total, padahal uangnya baru keluar saat tagihan dibayar.</div>
         )}
         {jml(dariBonus) > 0 && (
           <div className="line" style={{ fontSize: 12, paddingTop: 6 }}>
