@@ -15,6 +15,7 @@ const ACCOUNT_NAME: Record<string, string> = {
   jago: "Jago",
   jenius: "Jenius",
   jenius_cc: "CC Jenius",
+  seabank: "SeaBank",
 };
 
 const DAY = 86_400_000;
@@ -157,6 +158,13 @@ async function tandaiKandidat(
     if (sisiKeluar?.length) return await tandai(sb, id, sisiKeluar[0].id);
   }
   if (p.direction === "transfer" && counterId) {
+    // transfer yang sama bisa dilaporkan dua kali: email bank pengirim dan email "menerima uang"
+    const { data: sama } = await sb
+      .from("transactions").select("id")
+      .eq("direction", "transfer").eq("account_id", accountId).eq("counter_account_id", counterId).eq("amount", p.amount)
+      .neq("id", id).neq("status", "rejected").gte("occurred_at", lo).lte("occurred_at", hi).limit(1);
+    if (sama?.length) return await tandai(sb, id, sama[0].id);
+
     const { data: sisiMasuk } = await sb
       .from("transactions").select("id")
       .eq("direction", "masuk").eq("account_id", counterId).eq("amount", p.amount)

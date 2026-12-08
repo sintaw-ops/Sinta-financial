@@ -11,6 +11,7 @@ export const GMAIL_QUERY =
   '(from:noreply@jago.com "menggunakan kartu debit") ' +
   '(from:noreply@jago.com "melalui Mitra Jago") ' +
   '(from:noreply@jago.com "mengirimkan uang") ' +
+  '(from:jago.com "menerima sejumlah uang") ' +
   "from:noreply.care@banksinarmas.com " +
   "from:transaction@banksinarmas.com " +
   'subject:"Credit Card Transaction Notification" ' +

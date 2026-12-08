@@ -219,4 +219,25 @@ ok("email tak dikenal diabaikan", () => {
   assert.equal(parseEmail("Promo akhir tahun dari Jago! Cashback 50%"), null);
 });
 
+const jagoIn = (dari: string) => `Halo Sinta Wulandari, Kantong Jago-mu telah menerima sejumlah uang dan berikut rinciannya:
+Ringkasan transaksi Dari ${dari} Ke MA • 100000000001 Jumlah Rp3.005.000
+Tanggal transaksi 06 December 2026 16:53 WIB Kamu bisa melihat riwayat transaksi di Rincian Kantong`;
+
+ok("Jago menerima dari SeaBank sendiri = transfer", () => {
+  const p = parseEmail(jagoIn("SINTA WULANDARI Seabank • 900000000000"))!;
+  assert.equal(p.bank, "seabank");
+  assert.equal(p.counterBank, "jago");
+  assert.equal(p.direction, "transfer");
+  assert.equal(p.amount, 3005000);
+  assert.equal(p.occurredAt, "2026-12-06T16:53:00+07:00");
+});
+
+ok("Jago menerima dari orang lain = masuk", () => {
+  const p = parseEmail(jagoIn("BUDI CONTOH BCA • 900000000000"))!;
+  assert.equal(p.bank, "jago");
+  assert.equal(p.direction, "masuk");
+  assert.equal(p.merchant, "BUDI CONTOH");
+  assert.equal(p.incomeType, undefined);
+});
+
 console.log(`\n${n} tes lulus`);

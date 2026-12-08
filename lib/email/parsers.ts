@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { collapse } from "./text";
 
-export type BankKey = "sinarmas" | "jago" | "jenius_cc";
+export type BankKey = "sinarmas" | "jago" | "jenius_cc" | "jenius" | "seabank";
 
 export type Parsed = {
   bank: BankKey; // akun tempat transaksi dicatat
@@ -11,7 +11,7 @@ export type Parsed = {
   merchant: string | null;
   note: string | null;
   dedupeKey: string;
-  counterBank?: BankKey | "jenius" | null; // untuk transfer antar akun sendiri
+  counterBank?: BankKey | null; // untuk transfer antar akun sendiri
   incomeType?: string; // jenis sudah pasti dari isi email (mis. pembayaran tagihan = transfer antar akun)
   saranJam?: boolean; // saran kategori dari aturan jam (GoPay/Grab, kartu debit tanpa merchant)
 };
@@ -48,11 +48,12 @@ const BANKS = [
   "OCBC", "Maybank", "Blu", "GoPay", "OVO", "DANA", "ShopeePay",
 ];
 
-function bankFromText(s: string | null | undefined): BankKey | "jenius" | null {
+function bankFromText(s: string | null | undefined): BankKey | null {
   const t = (s ?? "").toLowerCase();
   if (t.includes("smbc") || t.includes("jenius") || t.includes("btpn")) return "jenius";
   if (t.includes("sinarmas")) return "sinarmas";
   if (t.includes("jago")) return "jago";
+  if (t.includes("seabank")) return "seabank";
   return null;
 }
 
@@ -160,6 +161,37 @@ function jagoQris(t: string): Parsed | null {
   };
 }
 
+/** Jago "Kantong Jago-mu telah menerima sejumlah uang" (uang masuk).
+ *  Dari rekening sendiri di bank yang dikenal = transfer ke Jago, bukan pemasukan. */
+function jagoMasuk(t: string): Parsed | null {
+  if (!/telah menerima sejumlah uang/i.test(t)) return null;
+  const m = t.match(
+    /Ringkasan transaksi\s+Dari\s+(.+?)\s+Ke\s+(.+?)\s*•\s*(\d+)\s+Jumlah\s+Rp\s?([\d.]+)\s+Tanggal transaksi\s+(\d{1,2})\s+(\w+)\s+(\d{4}),?\s+(\d{2}):(\d{2})/i
+  );
+  if (!m) return null;
+  const iso = wib(m[5], m[6], m[7], m[8], m[9]);
+  const amount = rpID(m[4]);
+  if (!iso || !(amount > 0)) return null;
+  const bankAlt = BANKS.map((b) => b.replace(/ /g, "\\s+")).join("|");
+  const d = m[1].match(new RegExp(`^(.+?)\\s+(${bankAlt})\\s*•\\s*(\\d+)$`, "i"));
+  const nama = d ? d[1].trim() : m[1].replace(/\s*•\s*\d+$/, "").trim();
+  const bank = d ? d[2].trim() : null;
+  const own = nama.toUpperCase() === OWN_NAME;
+  const asal = own ? bankFromText(bank) : null;
+  const antarAkun = asal !== null && asal !== "jago";
+  return {
+    bank: antarAkun ? asal : "jago",
+    direction: antarAkun ? "transfer" : "masuk",
+    amount,
+    occurredAt: iso,
+    merchant: nama || null,
+    note: [`masuk ke kantong ${m[2].trim()}`, bank ? `dari ${bank}` : null].filter(Boolean).join(" · "),
+    dedupeKey: "jagoin:" + hash(m[3], m[1], amount, iso),
+    counterBank: antarAkun ? "jago" : null,
+    incomeType: own && !antarAkun ? "transfer_antar_akun" : undefined,
+  };
+}
+
 /** Jenius "Credit Card Transaction Notification". */
 function jeniusCc(t: string): Parsed | null {
   if (!/Jenius Credit Card/i.test(t) || !/Merchant:/i.test(t)) return null;
@@ -243,5 +275,5 @@ function jeniusBill(t: string, ctx?: Ctx): Parsed | null {
 
 export function parseEmail(rawText: string, ctx?: Ctx): Parsed | null {
   const t = collapse(rawText);
-  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoQris(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusBill(t, ctx) ?? jeniusCc(t);
+  return sinarmasCare(t) ?? sinarmasTransfer(t) ?? jagoTransfer(t) ?? jagoMasuk(t) ?? jagoQris(t) ?? jagoMitra(t) ?? jagoDebit(t, ctx) ?? jeniusBill(t, ctx) ?? jeniusCc(t);
 }
