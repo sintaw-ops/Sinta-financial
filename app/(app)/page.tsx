@@ -169,28 +169,15 @@ export default async function Beranda() {
         <div className="top"><span>Sisa budget pengeluaran</span><span>Hari ke-{ke} dari {total}</span></div>
         <div className="big">{rp(totalBudget - pakaiBudget)}</div>
         <div className="track"><i style={{ width: persen + "%" }} /></div>
+        {kasInfo.accs.filter((x) => x.name === "Jago").map((x) => (
+          <Link key={x.id} href="/aset/saldo" className="top" style={{ color: "inherit", textDecoration: "none", margin: "10px 0" }}>
+            <span>Saldo Jago</span><b style={{ fontSize: 16 }}>{rp(kasInfo.saldo.get(x.id) ?? 0)} ›</b>
+          </Link>
+        ))}
         <div className="pair">
           <div className="box"><small>Pemasukan riil</small><b>{rp(pemasukan)}</b><em>{gaji ? `gaji masuk ${tgl(gaji.occurred_at)}` : "gaji belum tercatat"}</em></div>
           <div className="box"><small>Budget bulanan</small><b>{rp(totalBudget)}</b><em>terpakai {rp(pakaiBudget)}{jml(luarBudget) > 0 ? ` · di luar budget ${rp(jml(luarBudget))}` : ""}</em></div>
         </div>
-      </div>
-
-      <div className="card" style={{ padding: "12px 16px 8px" }}>
-        <div className="line" style={{ paddingBottom: 6 }}>
-          <h2>Sisa uang di rekening</h2>
-          <h2>{rp(kasInfo.accs.filter((a) => a.kind !== "kartu_kredit").reduce((x, a) => x + (kasInfo.saldo.get(a.id) ?? 0), 0))}</h2>
-        </div>
-        {kasInfo.accs.map((a) => {
-          const v = kasInfo.saldo.get(a.id) ?? 0;
-          const cc = a.kind === "kartu_kredit";
-          return (
-            <div key={a.id} className="trow">
-              <span style={{ fontSize: 12 }}>{a.name}{cc ? " (tagihan, belum dikurangkan)" : a.is_emergency_fund ? " (dana darurat)" : ""}</span>
-              <b style={{ fontSize: 12, color: v < 0 ? "var(--red)" : undefined }}>{rp(v)}</b>
-            </div>
-          );
-        })}
-        <Link href="/aset/saldo" className="sub" style={{ display: "block", paddingTop: 6, fontWeight: 700, color: "var(--teal)" }}>Cocokkan saldo ›</Link>
       </div>
 
       {aset(totalAset)}
